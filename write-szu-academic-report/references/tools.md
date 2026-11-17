@@ -2,6 +2,8 @@
 
 从依赖加载器获取Python绝对路径，以下`python`表示该解释器。脚本路径以本技能根目录为基准，可用绝对路径调用。需要python-docx、lxml；渲染另需numpy、Pillow、pdf2image、pypdf、Poppler及WPS／Word或捆绑LibreOffice。工具不安装依赖、不访问网络。所有命令提供 --help，标准输出为JSON；支持 --json 的命令可另存结果，其余命令的JSON可用终端重定向保存。
 
+公式另需Word COM（UnicodeMath）或Pandoc可执行文件（LaTeX片段转OMML，可传`--pandoc`或环境变量`SZU_PANDOC`）。`doctor --pandoc <exe> --probe`实际测试转换及保存重开。`equations`、`captions`、`format --caption-plan`的计划结构和调用示例见[公式与题注](equations-captions.md)。先做标题重组，再处理原生公式和表上居中题注；每步输出新副本，保护清单随授权变更生成新版本。
+
 ## 检查和准备
 
 ```powershell
@@ -88,6 +90,8 @@ python scripts/report_tools.py verify work/formatted.docx --manifest work/region
 ```
 
 review绑定DOCX及各软件版本、PDF、页图、编号和风险记录的render_sha256；修改后必须重渲染和重审。各软件的`warning_rules_reviewed`与`render_risk_rules_reviewed`分别列出已复核的结构警告和图像风险，并在notes解释处理结果。工具不会自动填通过。`delivery_ready`仅表示对应检查完成，实验要求不完整项仍须披露。缺任一必需软件实际检查时`dual_editor_verified=false`；`--compat-editor none`只用于用户明确选择单软件检查，不能称双软件通过。
+
+含公式时verify还要求原生数学对象和编号/引用域的保存重开证据，自动渲染时会启用roundtrip；复用旧渲染必须已有这些数据。审查清单按内容增加公式语义、公式布局及表题/表注位置项目，见生成的`required_checks`。WPS数学PDF文本可能无法可靠提取；`pdf_math_text_extraction_requires_image_review`提示必须以页图核对，并保留`pdf-text-raw.json`证据，不能根据提取乱码自行改公式。
 
 退出码：0为当前命令完成（仅verify且delivery_ready=true代表完整验收）；1为结构错误；2为依赖、输入或运行阻塞；3为人工审查未完成。普通audit输出的semantic_review与visual_review保持pending，不代表最终交付合格。
 

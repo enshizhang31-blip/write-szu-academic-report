@@ -26,14 +26,18 @@ except ImportError as exc:
 
 def profile(path):
     doc = Document(path)
+    from report_elements import metadata
+    from report_equations import inventory
+    from report_core import pid,table_id
     return {'file':str(path), 'sha256':digest(path),
+            'elements':metadata(doc),'native_equations':inventory(doc),
             'sections':[{'width_pt':s.page_width.pt,'height_pt':s.page_height.pt,
                          'margins_pt':{k:getattr(s,k).pt for k in ('top_margin','bottom_margin','left_margin','right_margin')}} for s in doc.sections],
-            'paragraphs':[{'index':i,'text':p.text,'observed_level':heading_level(p),
+            'paragraphs':[{'index':i,'paragraph_id':pid(p._p),'text':p.text,'observed_level':heading_level(p),
                            'style':p.style.name,'left':effective_p(p,'ind','left'),
                            'runs':[{'text':r.text,'effective':effective_run(doc,p,r)} for r in p.runs if r.text.strip()]}
-                          for i,p in enumerate(paragraphs(doc)) if p.text.strip()],
-            'tables':[{'index':i,'role':table_role(t),'rows':len(t.rows),
+                          for i,p in enumerate(paragraphs(doc))],
+            'tables':[{'index':i,'table_id':table_id(t),'role':table_role(t),'rows':len(t.rows),
                        'columns':len(t.columns),'layout_warning':candidate_reason(t),'text':t._tbl.xpath('.//w:t/text()')[:6]} for i,t in enumerate(tables(doc))],
             'notice':'Observed headings are diagnostic, never an authoritative hierarchy.'}
 
@@ -142,6 +146,8 @@ def parser():
             q.add_argument('--source-dir',type=Path); q.add_argument('--evidence',type=Path)
         if name == 'format':
             q.add_argument('--output',required=True,type=Path);q.add_argument('--generated-all',action='store_true');q.add_argument('--page-frame',action='store_true')
+            q.add_argument('--caption-plan',type=Path,help='Hash-bound explicit table/figure caption and note targets; cannot combine with outline --plan')
+            q.add_argument('--manifest-out',type=Path);q.add_argument('--json',type=Path)
         if name in ('render','verify'):
             q.add_argument('--output-dir',required=True,type=Path)
             q.add_argument('--backend',choices=['auto','word','wps','libreoffice'],default='auto')
@@ -158,7 +164,14 @@ def parser():
     q.add_argument('--parent-heading',action='append',default=[],help='Existing semantic template heading as paragraph-index:level; preserve its original formatting')
     q.add_argument('--page-frame',action='store_true',help='Allow section page borders on the working copy')
     q.add_argument('--upgrade-compatibility',action='store_true',help='Explicitly upgrade legacy mode in a COPY; requires visual recheck')
-    q=sub.add_parser('doctor');q.add_argument('--json',type=Path);q.add_argument('--probe',action='store_true');q.add_argument('--output-dir',type=Path)
+    q=sub.add_parser('doctor');q.add_argument('--json',type=Path);q.add_argument('--probe',action='store_true');q.add_argument('--output-dir',type=Path);q.add_argument('--pandoc',type=Path)
+    for name in ('equations','captions'):
+        q=sub.add_parser(name,help='Apply explicit hash-bound edits to a new copy')
+        q.add_argument('docx',type=Path);q.add_argument('--output',type=Path,required=True);q.add_argument('--plan',type=Path,required=True)
+        q.add_argument('--manifest',type=Path);q.add_argument('--manifest-out',type=Path);q.add_argument('--generated-all',action='store_true');q.add_argument('--json',type=Path)
+        if name=='equations':
+            q.add_argument('--editor',choices=['wps','word'],default='wps',help='wps: LaTeX via Pandoc; word: UnicodeMath via isolated Word OMaths.BuildUp')
+            q.add_argument('--pandoc',type=Path,help='Explicit Pandoc executable; only formula snippets are converted')
     q=sub.add_parser('reflow');q.add_argument('docx',type=Path);q.add_argument('--manifest',type=Path,required=True);q.add_argument('--output',type=Path,required=True);q.add_argument('--manifest-out',type=Path,required=True);q.add_argument('--layout-table',type=int,action='append',required=True);q.add_argument('--json',type=Path)
     return p
 
@@ -168,7 +181,13 @@ def main(argv=None):
     try:
         code=0; command=args.command
         manifest=load_manifest(getattr(args,'manifest',None)) if command != 'prepare' else None
-        if command == 'doctor': result=doctor(args.probe,args.output_dir);code=2 if args.probe and any(e['automation']!='export_verified' for e in result['editors']) else 0
+        if command == 'doctor': result=doctor(args.probe,args.output_dir,args.pandoc);code=2 if args.probe and any(e['automation']!='export_verified' or e.get('equation_conversion')!='verified' for e in result['editors']) else 0
+        elif command=='equations':
+            from report_equations import equations
+            result=equations(args.docx,args.output,load_manifest(args.plan),args.editor,manifest,args.manifest_out,args.generated_all,args.pandoc)
+        elif command=='captions':
+            from report_elements import captions
+            result=captions(args.docx,args.output,load_manifest(args.plan),manifest,args.manifest_out,args.generated_all)
         elif command == 'reflow': result=reflow(args.docx,args.output,manifest,args.manifest_out,args.layout_table)
         elif command == 'profile': result=profile(args.docx)
         elif command == 'prepare': result=prepare(args.template,args.output,args.manifest,args.layout_table,args.field,args.page_frame,args.parent_heading,args.upgrade_compatibility)
@@ -177,7 +196,21 @@ def main(argv=None):
             if args.plan:
                 data=load_manifest(args.plan);result['validation']=issues_result(validate_outline(data['paragraphs']))
                 code=1 if result['validation']['errors'] else 0
-        elif command == 'format': result=format_document(args.docx,args.output,manifest,load_manifest(args.plan),args.generated_all,args.page_frame)
+        elif command == 'format':
+            if args.caption_plan:
+                if args.plan:raise ValueError('Apply outline --plan first, then extract fresh --caption-plan targets')
+                from report_elements import captions
+                import tempfile
+                if args.output.exists():raise ValueError('Output must be new')
+                if manifest and (not args.manifest_out or args.manifest_out.exists()):raise ValueError('Provide new --manifest-out')
+                if args.manifest_out and args.manifest_out.resolve()==args.output.resolve():raise ValueError('Manifest and DOCX outputs must differ')
+                with tempfile.TemporaryDirectory() as temp:
+                    td=Path(temp);mf=td/'manifest.json'
+                    captions(args.docx,td/'captions.docx',load_manifest(args.caption_plan),manifest,mf,args.generated_all)
+                    updated=load_manifest(mf) if manifest else None
+                    result=format_document(td/'captions.docx',args.output,updated,None,args.generated_all,args.page_frame)
+                    if manifest:write_json(args.manifest_out,updated)
+            else:result=format_document(args.docx,args.output,manifest,load_manifest(args.plan),args.generated_all,args.page_frame)
         elif command == 'render': result=render(args.docx,args.output_dir,args.backend,args.soffice,args.dpi,args.roundtrip)
         elif command == 'verify':
             primary=args.primary_editor if args.backend=='auto' else args.backend

@@ -4,3 +4,5 @@ numpy>=1.24
 Pillow>=10
 pdf2image>=1.16
 pypdf>=4
+# External executables: Poppler; Pandoc for LaTeX math fragments.
+# UnicodeMath conversion and target-editor checks require installed Word/WPS COM.

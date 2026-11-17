@@ -54,6 +54,20 @@ function HeadingData($d) {
   }
   return ,$items
 }
+function MathData($d) {
+  $items=@()
+  foreach($m in $d.OMaths) {$items+=@{text=[string]$m.Range.Text;page=$m.Range.Information(3)}}
+  return ,$items
+}
+function EquationFields($d) {
+  $items=@()
+  foreach($f in $d.Fields) {
+    if([string]$f.Code.Text -match 'SEQ SZUEquation|REF SZUEQ_') {
+      $items+=@{code=[string]$f.Code.Text;value=[string]$f.Result.Text}
+    }
+  }
+  return ,$items
+}
 try {
   $prior=@(Get-Process -Name $ProcessName -ErrorAction SilentlyContinue)
   $app=New-Object -ComObject $ProgId
@@ -83,16 +97,17 @@ try {
   $owned=$true
   $app.Visible=$false; $app.DisplayAlerts=0
   $version=[string]$app.Version
+  $doc.Fields.Update() | Out-Null
   $doc.Repaginate()
   $headings=HeadingData $doc
   $doc.ExportAsFixedFormat($Pdf,17)
-  $result=@{version=$version;pages=$doc.ComputeStatistics(2);headings=@($headings);isolation='exclusive_empty_instance';roundtrip=$null}
+  $result=@{version=$version;pages=$doc.ComputeStatistics(2);headings=@($headings);equations=@(MathData $doc);equation_fields=@(EquationFields $doc);isolation='exclusive_empty_instance';roundtrip=$null}
   if($RoundTrip) {
     try {$doc.SaveAs2($RoundTrip,12)} catch {$doc.SaveAs($RoundTrip,12)}
     $mode=0;$doc.Close([ref]$mode);$doc=$null
     $doc=$app.Documents.Open($RoundTrip,$false,$true,$false)
     $doc.Repaginate()
-    $result.roundtrip=@{headings=@(HeadingData $doc);pages=$doc.ComputeStatistics(2);saved_copy=$RoundTrip}
+    $result.roundtrip=@{headings=@(HeadingData $doc);equations=@(MathData $doc);equation_fields=@(EquationFields $doc);pages=$doc.ComputeStatistics(2);saved_copy=$RoundTrip}
   }
   $result | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $Metadata -Encoding UTF8
 } finally {
@@ -111,10 +126,14 @@ def render(path, output, backend='auto', soffice=None, dpi=200, roundtrip=False)
     out.mkdir(parents=True,exist_ok=True)
     backend='wps' if backend=='auto' and sys.platform=='win32' else ('libreoffice' if backend=='auto' else backend)
     before=digest(path);copy=out/'render-input.docx';shutil.copy2(path,copy);pdf=out/'report.pdf'
-    result={'backend':backend,'source_sha256':before,'headings':[],'dpi':dpi,'version':None,'visual_review':'pending'}
+    from docx import Document
+    from report_equations import inventory,compare_inventory
+    native=inventory(Document(path))
+    result={'backend':backend,'source_sha256':before,'headings':[],'native_equations':native,'dpi':dpi,'version':None,'visual_review':'pending'}
     try:
         if backend in PROGIDS:
             reg=registration(backend)
+            result['file_version']=reg.get('file_version')
             if not reg['registered'] or not reg.get('powershell'):raise RuntimeError(backend+': '+reg.get('reason','PowerShell host missing'))
             script=out/'editor-render.ps1';script.write_text(PS,encoding='utf-8-sig')
             args=[reg['powershell'],'-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',str(script),'-Source',str(copy),'-Pdf',str(pdf),'-Metadata',str(out/'editor.json'),'-ProgId',PROGIDS[backend],'-ProcessName','WINWORD' if backend=='word' else 'wps']
@@ -125,12 +144,22 @@ def render(path, output, backend='auto', soffice=None, dpi=200, roundtrip=False)
             result.update(json.loads((out/'editor.json').read_text(encoding='utf-8-sig')))
             # PowerShell may serialize empty/single collections inconsistently.
             result['headings']=normalize_headings(result.get('headings'))
+            result['equations']=normalize_headings(result.get('equations'))
+            result['equation_fields']=normalize_headings(result.get('equation_fields'))
             if result.get('roundtrip'):
                 hs=normalize_headings(result['roundtrip']['headings'])
                 result['roundtrip']['headings']=hs
                 key=lambda a:[(h['text'],h['label'],h['level']) for h in a]
                 result['roundtrip']['numbering_stable']=key(hs)==key(result['headings'])
                 result['roundtrip']['sha256']=digest(out/'roundtrip.docx')
+                rt=result['roundtrip']
+                rt['equations']=normalize_headings(rt.get('equations'))
+                rt['equation_fields']=normalize_headings(rt.get('equation_fields'))
+                rt['native_equations']=inventory(Document(out/'roundtrip.docx'))
+                stable,aliases=compare_inventory(native,rt['native_equations'])
+                rt['equations_stable']=stable and len(rt['equations'])==len(native)
+                rt['math_serialization_changes']=aliases
+                rt['equation_fields_stable']=rt['equation_fields']==result['equation_fields']
         elif backend=='libreoffice':
             if not soffice or not Path(soffice).is_absolute() or not Path(soffice).is_file():raise RuntimeError('Pass absolute bundled --soffice path; no system fallback.')
             args=[str(soffice),'-env:UserInstallation='+(out/'lo-profile').as_uri(),'--headless','--convert-to','pdf','--outdir',str(out),str(copy)]
@@ -145,10 +174,17 @@ def render(path, output, backend='auto', soffice=None, dpi=200, roundtrip=False)
         from pdf2image import convert_from_path
         from report_visual import inspect_pages
         reader=PdfReader(pdf);images=convert_from_path(str(pdf),dpi=dpi)
-        texts=[p.extract_text() or '' for p in reader.pages]
+        raw_texts=[p.extract_text() or '' for p in reader.pages]
+        # Some WPS PDF math fonts yield isolated UTF-16 surrogates in pypdf.
+        # Retain escaped extraction evidence and flag loss; page images remain authoritative.
+        texts=[t.encode('utf-16','surrogatepass').decode('utf-16','replace') for t in raw_texts]
+        extraction_warnings=[i for i,(raw,clean) in enumerate(zip(raw_texts,texts),1) if raw!=clean]
+        if extraction_warnings:
+            (out/'pdf-text-raw.json').write_text(json.dumps(raw_texts,ensure_ascii=True),encoding='utf-8')
         for i,im in enumerate(images,1):im.save(out/f'page-{i}.png')
         from report_tools import render_risks
         risks=render_risks(images,texts,result['headings'])+inspect_pages(images,out,dpi)
+        risks.extend({'page':i,'rule':'pdf_math_text_extraction_requires_image_review'} for i in extraction_warnings)
         result.update(pages=len(images),page_text=texts,risks=risks,pdf_sha256=digest(pdf),
                       page_image_sha256={f'page-{i}.png':digest(out/f'page-{i}.png') for i in range(1,len(images)+1)})
         write_json(out/'render.json',result);return result
@@ -156,8 +192,11 @@ def render(path, output, backend='auto', soffice=None, dpi=200, roundtrip=False)
         write_json(out/'failure.json',{'backend':backend,'status':'blocked','source_sha256':before,'error':str(exc)})
         raise
 
-def doctor(probe=False, output=None):
+def doctor(probe=False, output=None, pandoc=None):
+    from report_equations import pandoc_info,run_pandoc,run_word
     result={'editors':[registration(e) for e in ('wps','word')],'default_primary':'wps','default_compatibility':'word'}
+    result['pandoc']=pandoc_info(pandoc)
+    for e in result['editors']:e['equation_conversion']='not_probed'
     if probe:
         if output is None:raise ValueError('--probe requires --output-dir for diagnostic artifacts.')
         from docx import Document
@@ -167,8 +206,12 @@ def doctor(probe=False, output=None):
         d=Document();d.add_paragraph('SZU renderer capability probe');d.save(fixture)
         for e in result['editors']:
             try:
-                r=render(fixture,out/e['backend'],e['backend'])
-                e.update(automation='export_verified',version=r['version'])
+                import tempfile
+                with tempfile.TemporaryDirectory() as tmp:
+                    eqs,info=run_word(['x^2'],tmp) if e['backend']=='word' else run_pandoc([r'\frac{x^2}{2}'],tmp,pandoc)
+                d=Document();d.add_paragraph()._p.append(eqs[0]);mathfile=out/(e['backend']+'-math.docx');d.save(mathfile)
+                r=render(mathfile,out/e['backend'],e['backend'],roundtrip=True)
+                e.update(automation='export_verified',version=r['version'],equation_conversion='verified' if r['roundtrip']['equations_stable'] else 'blocked',converter=info)
             except Exception as exc:
                 e.update(automation='blocked',reason=str(exc))
                 metadata=out/e['backend']/'editor.json'

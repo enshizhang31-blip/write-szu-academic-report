@@ -9,7 +9,7 @@ from report_editors import render
 CHECKS=['closed_frames','continuous_table_grid','readable_figures','no_orphan_headings','figure_caption_pairs','whitespace_reviewed','thin_single_borders','no_body_layout_wrapper','clipping_overlap_reviewed']
 
 def render_fingerprint(r):
-    data={k:r.get(k) for k in ('source_sha256','backend','version','pdf_sha256','page_image_sha256','dpi','headings','risks')}
+    data={k:r.get(k) for k in ('source_sha256','backend','version','file_version','pdf_sha256','page_image_sha256','dpi','headings','risks','native_equations','equations','equation_fields','roundtrip')}
     return hashlib.sha256(json.dumps(data,sort_keys=True,ensure_ascii=False).encode('utf-8')).hexdigest()
 
 def verify(docx,manifest,out,primary='wps',compat='word',reuse=False,review_path=None,dpi=200,soffice=None,evidence=None,source_dir=None):
@@ -20,6 +20,10 @@ def verify(docx,manifest,out,primary='wps',compat='word',reuse=False,review_path
     review=load_manifest(review_path) if review_path else {}
     review_map=review.get('editors',{})
     report_hash=digest(docx);states={};pending=[];template={'source_sha256':report_hash,'reviewer':'','semantic_pass':False,'semantic_notes':'','editors':{}}
+    from report_equations import inventory
+    from report_elements import metadata
+    native=inventory(Document(docx));elements=metadata(Document(docx))
+    required_checks=CHECKS+(['equation_semantics','equation_layout_and_numbers'] if native else [])+(['table_captions_above','table_notes_below'] if elements['captions'] else [])
     for editor in editors:
         rd=out/editor
         try:
@@ -32,15 +36,25 @@ def verify(docx,manifest,out,primary='wps',compat='word',reuse=False,review_path
                     if digest(rd/name)!=sha:raise ValueError('Stale page image: '+name)
                 for risk in rendered.get('risks',[]):
                     if risk.get('evidence_image') and digest(rd/risk['evidence_image'])!=risk.get('evidence_sha256'):raise ValueError('Stale risk evidence image')
-            else:rendered=render(docx,rd,editor,soffice,dpi)
+                if rendered.get('roundtrip') and digest(rd/'roundtrip.docx')!=rendered['roundtrip'].get('sha256'):raise ValueError('Stale roundtrip document')
+            else:rendered=render(docx,rd,editor,soffice,dpi,roundtrip=True) if native else render(docx,rd,editor,soffice,dpi)
             local_issues=rendered_numbering_issues(rendered)
+            if native:
+                rt=rendered.get('roundtrip') or {}
+                if len(rendered.get('equations',[]))!=len(native):issue(local_issues,'rendered_equation_count_mismatch')
+                if not rt.get('equations_stable'):issue(local_issues,'equation_roundtrip_missing_or_changed')
+                if not rt.get('equation_fields_stable'):issue(local_issues,'equation_fields_roundtrip_missing_or_changed')
+                if rt.get('math_serialization_changes'):issue(local_issues,'math_minus_serialization_alias_requires_review','warning',changes=rt['math_serialization_changes'])
+                fields=rendered.get('equation_fields',[])
+                expected=[str(e['number']) for e in elements['equations'] if e['number']]+[str(r['number']) for r in elements['references']]
+                if sorted(f['value'].strip() for f in fields)!=sorted(expected):issue(local_issues,'equation_field_values_incorrect')
             if editor in ('wps','word'):
                 expected=sum(p.style.name.startswith('SZUHeading') for p in paragraphs(Document(docx)))
                 if expected!=len(rendered.get('headings',[])):issue(local_issues,'rendered_heading_count_mismatch',expected=expected,actual=len(rendered.get('headings',[])))
             if rendered.get('roundtrip') and not rendered['roundtrip'].get('numbering_stable'):issue(local_issues,'roundtrip_numbering_changed')
             issues.extend({**i,'editor':editor} for i in local_issues)
             blank={'backend':editor,'version':rendered.get('version'),'render_pdf_sha256':rendered['pdf_sha256'],'render_sha256':render_fingerprint(rendered),'pages_reviewed':[],
-                   'visual_pass':False,'visual_notes':'','checks_passed':[],'warning_rules_reviewed':[],'render_risk_rules_reviewed':[]}
+                   'visual_pass':False,'visual_notes':'','checks_passed':[],'required_checks':required_checks,'warning_rules_reviewed':[],'render_risk_rules_reviewed':[]}
             template['editors'][editor]=blank
             r=review_map.get(editor,{})
             # Validate in memory without generating review files which imply human approval.
@@ -52,12 +66,12 @@ def verify(docx,manifest,out,primary='wps',compat='word',reuse=False,review_path
             if r.get('render_sha256')!=render_fingerprint(rendered):checks.append('review_stale_render_bundle')
             if sorted(r.get('pages_reviewed',[]))!=list(range(1,rendered['pages']+1)):checks.append('visual_pages_incomplete')
             if not r.get('visual_pass') or not r.get('visual_notes'):checks.append('visual_review_pending')
-            if not set(CHECKS).issubset(r.get('checks_passed',[])):checks.append('visual_checklist_incomplete')
+            if not set(required_checks).issubset(r.get('checks_passed',[])):checks.append('visual_checklist_incomplete')
             warn={i['rule'] for i in issues if i['severity']=='warning'}
             if not warn.issubset(r.get('warning_rules_reviewed',[])):checks.append('warnings_not_reviewed')
             risks={i['rule'] for i in rendered.get('risks',[])}
             if not risks.issubset(r.get('render_risk_rules_reviewed',[])):checks.append('render_risks_not_reviewed')
-            states[editor]={'status':'passed' if not checks and not local_issues else 'review_pending','version':rendered.get('version'),'pages':rendered['pages'],'pending':checks,'risks':rendered.get('risks',[])}
+            states[editor]={'status':'passed' if not checks and not any(i['severity']=='error' for i in local_issues) else 'review_pending','version':rendered.get('version'),'pages':rendered['pages'],'pending':checks,'risks':rendered.get('risks',[])}
             pending.extend(editor+':'+x for x in checks)
         except Exception as exc:
             states[editor]={'status':'blocked','error':str(exc)};pending.append(editor+':render_unavailable')

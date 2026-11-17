@@ -19,6 +19,7 @@ def build(output):
     for title,body in sections:
         p=doc.add_paragraph(title);apply_heading(p,1,nid)
         p=doc.add_paragraph(style='SZUBody');set_font(p.add_run(body),10.5,latin='Times New Roman')
+    doc.core_properties.author='';doc.core_properties.last_modified_by='';doc.core_properties.comments=''
     Path(output).parent.mkdir(parents=True,exist_ok=True);doc.save(output)
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('output');a=p.parse_args();build(a.output);print(a.output)

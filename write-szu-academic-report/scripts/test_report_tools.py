@@ -173,6 +173,13 @@ def visual_fixture(output):
     body('此图仅用于验证图片与题注同页以及图中文字和线条清晰度。')
     heading('结论',1);body('样稿用于回归验证，不对应用户实验内容。只有逐页检查完成后，才能确认视觉要求满足。')
     d.save(out)
+    from report_elements import captions
+    ps=paragraphs(d)
+    plan={'source_sha256':digest(out),'captions':[
+        {'paragraph_index':next(i for i,p in enumerate(ps) if p.text=='表1分页验证数据'),'expected_text':'表1分页验证数据','table_index':1},
+        {'paragraph_index':next(i for i,p in enumerate(ps) if p.text=='图1排版测试示意图'),'expected_text':'图1排版测试示意图','kind':'figure'}]}
+    changed=out.with_name(out.stem+'-captions.docx')
+    captions(out,changed,plan,generated_all=True);changed.replace(out)
 
 
 if __name__=='__main__':

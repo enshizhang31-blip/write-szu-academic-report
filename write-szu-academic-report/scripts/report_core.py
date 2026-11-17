@@ -141,13 +141,17 @@ def prepare(source, output, manifest_path, layout_tables=(), fields=(), page_fra
     if any(i < 0 or i >= len(ps) for i in fields):
         raise ValueError('Unknown field paragraph index; inspect outline first.')
     ids = {}
+    old_pids=[pid(p._p) for p in ps if pid(p._p)]
+    old_tids=[table_id(t) for t in ts if (table_id(t) or '').startswith('SZU_T_')]
+    if len(old_pids)!=len(set(old_pids)) or len(old_tids)!=len(set(old_tids)):
+        raise ValueError('Duplicate existing paragraph/table IDs; review before prepare')
     for i, t in enumerate(ts):
-        ident = 'SZU_T_' + uuid4().hex
+        ident = table_id(t) if (table_id(t) or '').startswith('SZU_T_') else 'SZU_T_' + uuid4().hex
         node(t._tbl.tblPr, 'tblCaption', val=ident)
         ids[t._tbl] = ident
     records = []
     for i, p in enumerate(ps):
-        ident = f'{(uuid4().int & 0x7fffffff) or 1:08X}'
+        ident = pid(p._p) or f'{(uuid4().int & 0x7fffffff) or 1:08X}'
         p._p.set(qn('w14:paraId'), ident)
         parent_tables = [ids[x] for x in ancestors(p._p, 'tbl')]
         layout = any(ts[j]._tbl in ancestors(p._p, 'tbl') for j in layout_tables)
@@ -189,6 +193,8 @@ def prepare(source, output, manifest_path, layout_tables=(), fields=(), page_fra
                 'numbering': original_numbering, 'parts': parts,
                 'settings':canon(doc.settings.element),
                 'compatibility_transition':{'from_settings':settings_before,'to_mode':15,'explicit':True} if legacy else None}
+    from report_elements import metadata
+    manifest['element_metadata'] = metadata(doc)
     save_new(doc, source, output)
     manifest['prepared_sha256'] = digest(output)
     write_json(manifest_path, manifest)
@@ -211,7 +217,10 @@ def audit_protection(doc, manifest, path=None):
     if len(seen) != len(set(seen)):
         issue(items, 'duplicate_paragraph_id')
     by_id = {pid(p._p): p for p in ps}
-    expected_order = [r['id'] for r in manifest['paragraphs']]
+    from report_elements import metadata
+    if 'element_metadata' in manifest and metadata(doc) != manifest['element_metadata']:
+        issue(items, 'protected_element_metadata_changed')
+    expected_order = manifest.get('authorized_paragraph_order', [r['id'] for r in manifest['paragraphs']])
     observed_order = [i for i in seen if i in set(expected_order)]
     if observed_order != expected_order:
         issue(items, 'protected_paragraph_missing_or_reordered')
@@ -288,7 +297,7 @@ def audit_protection(doc, manifest, path=None):
     flow,flow_issues=flow_members(doc,manifest);items.extend(flow_issues)
     original = set(expected_order)
     for p in ps:
-        if pid(p._p) in original or not (p.text.strip() or p._p.xpath('.//w:drawing | .//w:pict')):
+        if pid(p._p) in original or not (p.text.strip() or p._p.xpath('.//w:drawing | .//w:pict | .//m:oMath')):
             continue
         parent_ids = {value(a.find(qn('w:tblPr')), 'tblCaption') for a in ancestors(p._p, 'tbl')}
         if not parent_ids.intersection(allowed) and p._p not in flow:
@@ -317,6 +326,8 @@ def set_font(run_or_style, size, family='SimSun', bold=False, latin=None):
 
 
 def ensure_styles(doc):
+    from report_elements import ensure_element_styles
+    ensure_element_styles(doc)
     for level in range(1, 6):
         name = PREFIX + str(level)
         st = doc.styles[name] if name in doc.styles else doc.styles.add_style(name, WD_STYLE_TYPE.PARAGRAPH)
@@ -409,7 +420,7 @@ def style_chain(style):
     return list(reversed(result))
 
 
-def effective_p(p, tag, attr):
+def effective_p(p, tag, attr='val'):
     result = None
     for st in style_chain(p.style):
         v = value(st.element.pPr, tag, attr)
@@ -565,6 +576,9 @@ def format_document(source, output, manifest=None, outline_data=None, generated_
     ensure_styles(doc); num_id = new_numbering(doc, manifest['styles'] if manifest else ())
     for i, p in enumerate(ps):
         if pid(p._p) in protected: continue
+        # Native math and explicitly managed captions carry their own geometry.
+        if p.style.name in ('SZUEquation','SZUTableCaption','SZUFigureCaption','SZUTableNote'):
+            continue
         # Only explicit plan levels or existing semantic styles; never infer from numeric text.
         level = mapped[i].get('level') if i in mapped else heading_level(p)
         if level:
@@ -632,6 +646,8 @@ def format_document(source, output, manifest=None, outline_data=None, generated_
 
 def audit(doc, manifest=None, path=None):
     items = audit_protection(doc, manifest, path) if manifest else []
+    from report_elements import audit_elements
+    items.extend(audit_elements(doc))
     if manifest is None:
         issue(items, 'scope_assumed_entire_document_generated', 'warning')
     protected = {r['id'] for r in manifest['paragraphs']} if manifest else set()
@@ -647,7 +663,8 @@ def audit(doc, manifest=None, path=None):
                 stack = {k:v for k,v in stack.items() if k < context_level}
                 stack[context_level] = i
             continue
-        if not p.text.strip() and not p._p.xpath('.//w:drawing | .//w:pict'): continue
+        if p.style.name in ('SZUEquation','SZUTableCaption','SZUFigureCaption','SZUTableNote'): continue
+        if not p.text.strip() and not p._p.xpath('.//w:drawing | .//w:pict | .//m:oMath'): continue
         counts['paragraphs'] += 1
         level = heading_level(p)
         parent_tables = ancestors(p._p, 'tbl')
@@ -657,6 +674,7 @@ def audit(doc, manifest=None, path=None):
         visual = bool(p._p.xpath('.//w:drawing | .//w:pict'))
         caption = p.style.name == 'SZUCaption'
         if caption or visual:
+            if caption:issue(items,'legacy_caption_requires_explicit_migration',paragraph=i)
             if effective_p(p, 'jc', 'val') != 'center': issue(items, 'figure_caption_not_centered', paragraph=i)
         if caption and re.match(r'^[图表]\s+\d', p.text): issue(items, 'caption_label_space', paragraph=i)
         if visual and effective_p(p, 'keepNext','val') not in ('1','true', None): issue(items, 'figure_caption_keep_next_missing', paragraph=i)
