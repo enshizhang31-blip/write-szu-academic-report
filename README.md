@@ -96,21 +96,6 @@ python write-szu-academic-report/scripts/report_tools.py render report.docx --ba
 
 退出码：0为当前命令完成；1为结构错误；2为依赖、输入或运行阻塞；3为审查未完成。仅 `verify` 的 `delivery_ready=true` 表示相应检查完成；实验材料缺项仍需披露。缺少必需软件实际检查时不能宣称双软件通过。
 
-## 既有报告迁移与验证
-
-先执行`prepare`建立保护清单，使用`profile`／`outline`提取哈希、段落ID与索引。为全部标题建立显式三级计划，核对父级与正文主题；计划结构见[工具说明](write-szu-academic-report/references/tools.md)。已有保护清单可直接沿用，不能为消除错误重新建立宽松基线。
-
-```powershell
-python write-szu-academic-report/scripts/report_tools.py headings work/report.docx --manifest work/regions.json --plan work/headings.json --output work/new-headings.docx --manifest-out work/new-regions.json --json work/heading-result.json
-python write-szu-academic-report/scripts/report_tools.py audit work/new-headings.docx --manifest work/new-regions.json --json work/audit.json
-python -m unittest discover -s write-szu-academic-report/scripts -p "test_*.py" -v
-python write-szu-academic-report/scripts/build_heading_sample.py work/heading-sample.docx
-```
-
-2026-11-18：62项回归测试通过，技能校验器通过。真实报告在WPS和Word中各31页，28个标题保存重开后编号稳定，正文及28个媒体文件完整保留。另用不含个人信息的单页样例验证三级编号重启、长标题换行与两软件保存重开。版本、检查方法和未解决项见[测试结果](TESTING.md)。
-
-真实报告原有两幅截图下部不完整，验证器维持`delivery_ready=false`，没有将成功导出误报为全部视觉验收通过。新渲染的风险需要逐项记录，旧审查记录不能直接套用。公式、表上题注与细线表格能力保留；本次没有重新运行公式转换的双软件实机样例，公式相关单元回归已运行。
-
 ## 公开内容与许可证
 
 公开版本只包含技能、工具、测试和通用DOCX模板，不包含个人实验报告、截图、保护清单或本机渲染产物。通用模板未填写真实姓名、学号或个人作者元数据。
