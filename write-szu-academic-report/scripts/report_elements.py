@@ -154,8 +154,23 @@ def format_caption(p,role,left=0,right=0):
 def captions(source,output,plan,manifest=None,manifest_out=None,generated_all=False):
     d,m,meta=begin(source,output,plan,manifest,manifest_out,generated_all)
     ensure_element_styles(d);ts=tables(d);edits=[];used=set();used_tables=set()
-    for entry in plan.get('captions',[]):
-        p=locate(d,entry);check_scope(p,m,entry)
+    entries=plan.get('captions',[])
+    resolved=[None if e.get('create') else locate(d,e) for e in entries]
+    for entry,p in zip(entries,resolved):
+        if entry.get('create'):
+            if entry.get('kind','table')!='table':raise ValueError('Creation supports table captions only')
+            matches=[t for i,t in enumerate(ts) if (table_id(t)==entry['table_id'] if 'table_id' in entry else i==entry.get('table_index'))]
+            if len(matches)!=1:raise ValueError('Creation requires one explicit table target')
+            target=matches[0]
+            from report_quality import table_kind
+            if table_kind(target)!='data':raise ValueError('Only confirmed data tables accept new captions')
+            protected=m and table_id(target) in {r['id'] for r in m['tables']}
+            if protected and entry.get('authorize_protected') is not True:raise ValueError('New caption at protected table requires explicit authorization')
+            text=entry.get('text','')
+            if not re.match(r'^表\d+\S+',text):raise ValueError('Provide a numbered table title')
+            from docx.text.paragraph import Paragraph
+            el=OxmlElement('w:p');target._tbl.addprevious(el);p=Paragraph(el,target._parent);p.add_run(text)
+        check_scope(p,m,entry)
         if p._p in used:raise ValueError('Duplicate caption target')
         used.add(p._p);role=entry.get('kind','table')
         if role not in ('table','figure'):raise ValueError('Caption kind must be table or figure')
@@ -207,6 +222,14 @@ def captions(source,output,plan,manifest=None,manifest_out=None,generated_all=Fa
                 ni=stable_id(n);changed.add(ni);anchor.addnext(n._p);anchor=n._p
                 format_caption(n,'note',left,right);record['notes'].append(ni)
         format_caption(p,role,left,right)
+        if entry.get('create') and m:
+            # Newly authorized content is now protected, not exempted from audit.
+            from report_core import ancestors
+            rec={'id':ident,'index':len(m['paragraphs']),'text':p.text,'role':'protected','layout':False,
+                 'tables':[value(a.find(qn('w:tblPr')),'tblCaption') for a in ancestors(p._p,'tbl')],
+                 'xml':canon(p._p),'ppr':canon(p._p.pPr),'runs':[canon(r._r) for r in p.runs]}
+            m['paragraphs'].append(rec)
+            details.append({'kind':'authorized_caption_creation','before':None,'after':deepcopy(rec),'authorization':entry})
         meta['captions']=[x for x in meta['captions'] if x['paragraph_id']!=ident]+[record]
     put_metadata(d,meta)
     return finish(d,source,output,m,manifest_out,changed,'authorized_caption_layout',details)

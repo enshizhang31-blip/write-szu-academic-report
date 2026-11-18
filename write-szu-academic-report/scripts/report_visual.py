@@ -43,11 +43,29 @@ def line_risks(image,dpi=200):
                 if left<=x<=right:near[:,max(0,x-left-4):min(near.shape[1],x-left+5)]=False
             if near.any(axis=0).sum()>(right-left)*.08:
                 risks.append({'rule':'possible_table_content_overlap','bbox_px':[left,max(0,y-15),right+1,min(h,y+16)]})
+    # Parallel table sides expose missing outer edges or separators even when no
+    # horizontal ink exists. This also flags chart axes: review is mandatory.
+    for left,right in zip(ccent,ccent[1:]):
+        if not w*.12 < right-left < w*.9:continue
+        lv=[v for v in vert if abs(v[0]-left)<=2];rv=[v for v in vert if abs(v[0]-right)<=2]
+        if not lv or not rv:continue
+        top=max(min(v[1] for v in lv),min(v[1] for v in rv));bottom=min(max(v[2] for v in lv),max(v[2] for v in rv))
+        if bottom-top < dpi*.25:continue
+        for y in (top,bottom):
+            cover=a[max(0,y-3):min(h,y+4),left:right+1].any(axis=0).mean()
+            if cover<.85:risks.append({'rule':'possible_missing_table_edge','bbox_px':[max(0,left-5),max(0,y-10),min(w,right+6),min(h,y+11)]})
+        rules=[y for y in rcent if top<=y<=bottom and a[max(0,y-2):y+3,left:right+1].any(axis=0).mean()>.85]
+        boundaries=sorted(set([top,bottom]+rules))
+        spans=[v-u for u,v in zip(boundaries,boundaries[1:])]
+        if len(spans)>=2:
+            median=float(np.median(spans))
+            for u,v in zip(boundaries,boundaries[1:]):
+                if v-u>median*1.65:risks.append({'rule':'possible_missing_table_separator','bbox_px':[left,u,right+1,v+1]})
     # Content very near the physical edge is a clipping hint, not proof.
     margin=max(2,int(dpi*.04))
     if a[:margin].any() or a[-margin:].any() or a[:,:margin].any() or a[:,-margin:].any():
         risks.append({'rule':'possible_page_edge_clipping','bbox_px':[0,0,w,h]})
-    return risks[:12]
+    return risks
 
 def inspect_pages(images,out,dpi):
     risks=[];out=Path(out)

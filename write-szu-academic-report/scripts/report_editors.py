@@ -185,6 +185,8 @@ def render(path, output, backend='auto', soffice=None, dpi=200, roundtrip=False)
         from report_tools import render_risks
         risks=render_risks(images,texts,result['headings'])+inspect_pages(images,out,dpi)
         risks.extend({'page':i,'rule':'pdf_math_text_extraction_requires_image_review'} for i in extraction_warnings)
+        from report_quality import bind_risks
+        risks=bind_risks(risks,backend,digest(pdf),out)
         result.update(pages=len(images),page_text=texts,risks=risks,pdf_sha256=digest(pdf),
                       page_image_sha256={f'page-{i}.png':digest(out/f'page-{i}.png') for i in range(1,len(images)+1)})
         write_json(out/'render.json',result);return result

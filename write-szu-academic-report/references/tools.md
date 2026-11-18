@@ -23,6 +23,23 @@ python scripts/report_tools.py prepare template.docx --output work/working.docx 
 
 ## 内容和标题
 
+已保护报告采用新标题方案时，使用`headings`，不使用`format --generated-all`绕过保护。先用profile或outline获取当前SHA256、段落ID及索引，按正文建立完整的三级标题计划：
+
+```json
+{"source_sha256":"当前文档哈希","headings":[
+  {"paragraph_id":"实际一级段落ID","expected_text":"实验方法","level":1,"parent_index":null,"question":"采用什么方法","authorize_protected":true},
+  {"paragraph_id":"实际二级段落ID","expected_text":"模型训练","level":2,"parent_index":12,"question":"如何训练模型","authorize_protected":true}
+]}
+```
+
+其中12只是一级标题在输入文档中的示例索引。必须列出所有使用共享SZUHeading样式的段落；工具拒绝缺失父级、四级以上、过期计划及未授权目标。标题文字不变，旧编号仅在原本属于自动列表时被替换；手写编号需先单独审查并授权正文文字改动。
+
+```powershell
+python scripts/report_tools.py headings work/report.docx --manifest work/regions.json --plan work/headings.json --output work/new-headings.docx --manifest-out work/new-regions.json --json work/headings-result.json
+```
+
+迁移只修改指定段落及共享标题样式，保留全部保护记录和前后历史；新标题纳入严格字号、字体、加粗、缩进、编号及间距审计。原报告、公式、表格及媒体继续受保护。随后重新渲染WPS和Word，旧视觉记录失效。
+
 正文布局表格先转换为正常段落；真实表单继续在授权单元格中填写。新段落不要复制原段落的`w14:paraId`，否则会被认为修改或复制原文。原段落标识不得删除。先完成内容移动，再重新提取outline，避免索引过期。
 
 ```powershell
@@ -37,7 +54,7 @@ reflow仅接收prepare已授权的布局表索引，不自动选择；合并、�
 python scripts/report_tools.py outline work/draft.docx --manifest work/regions.json --json work/outline.json
 ```
 
-outline的`paragraphs`每项包含`index`、`id`、`text`、`level`、`observed_level`、`protected`、`question`、`evidence`、`parent_index`。按正文含义编辑：非标题`level=null`；标题1至5级，填写本节要回答的问题`question`及父标题段落索引`parent_index`，一级的父级为null。`evidence`记录支撑该节的材料标识。已有保护标题的level只能取prepare记录的语义上下文，不能重设其外观。
+outline的`paragraphs`每项包含`index`、`id`、`text`、`level`、`observed_level`、`protected`、`question`、`evidence`、`parent_index`。按正文含义编辑：非标题`level=null`；标题1至3级，填写本节要回答的问题`question`及父标题段落索引`parent_index`，一级的父级为null。`evidence`记录支撑该节的材料标识。已有保护标题的level只能取prepare记录的语义上下文，不能重设其外观。
 
 必要时用`replacement_text`显式给出不含旧序号的新标题文字；工具只对新增标题使用该字段。`text`必须仍与输入段落精确相同，以检测过期提纲。不提供replacement_text时保留段落文字。已有手写标题编号必须移除，避免自动编号叠加。
 
@@ -73,11 +90,23 @@ python scripts/report_tools.py render work/formatted.docx --output-dir work/rend
 
 status为complete、incomplete或not_applicable。kind为source、log、raw_image、result、screenshot或manual_review。相对路径按证据清单目录解析。证据文件存在不能证明其内容真实匹配，需模型核对。未满足要求需在交付说明中明确列出。
 
-渲染目录必须为空，避免混用旧页图。Windows先确认自动化实例文档数为0，再只读打开本工具的临时副本；通过该文档窗口句柄核对新建进程归属，确认唯一文档后才隐藏实例并导出。空白Word的应用窗口句柄可能不可用，应检查文档窗口。无法证明隔离即阻塞，不修改已有窗口、全局设置或关闭已有文档。COM沙箱会话隔离失败可通过环境审批执行同一操作。`--roundtrip`另存临时副本并重开，对比实际五级编号与层级。其他系统显式传`--backend libreoffice --soffice <捆绑可执行文件绝对路径>`；其结果不能替代WPS／Word验收。
+渲染目录必须为空，避免混用旧页图。Windows先确认自动化实例文档数为0，再只读打开本工具的临时副本；通过该文档窗口句柄核对新建进程归属，确认唯一文档后才隐藏实例并导出。空白Word的应用窗口句柄可能不可用，应检查文档窗口。无法证明隔离即阻塞，不修改已有窗口、全局设置或关闭已有文档。COM沙箱会话隔离失败可通过环境审批执行同一操作。`--roundtrip`另存临时副本并重开，对比实际三级数字编号与层级。其他系统显式传`--backend libreoffice --soffice <捆绑可执行文件绝对路径>`；其结果不能替代WPS／Word验收。
 
 渲染产生`report.pdf`、默认200 DPI的`page-N.png`、`render.json`、软件版本、实际编号与诊断日志。疑似断线、重复边框、裁切保存页码、像素区域及`risk-页-序号.png`；留白和孤立标题另作提示。自动检查可能把图形线条误判为表格，必须逐页复核；重叠、文字完整与外框闭合仍靠视觉确认。编辑辅助网格不打印，正文布局表格必须通过结构检查识别，不能只看PDF。
 
 ## 完整验收
+
+既有报告应先检查`profile`新增的`element_inventory`，它列出数据表、表单、代码框、用途待审表及题注关联。`audit`也检查未登记工具元数据的题注与数据表，保护清单不会豁免它们的质量诊断。
+
+补建缺失表题仍用`captions --plan`，计划项示例（外层包含当前`source_sha256`及`captions`数组）：
+
+```json
+{"create":true,"kind":"table","table_index":12,"text":"表11失败案例与改进方向","authorize_protected":true}
+```
+
+`table_index`从0开始，也可使用稳定`table_id`。原有题注继续使用`paragraph_id`及`expected_text`。新建项必须明确题名和编号；保护表格须逐项授权，新段落加入保护清单并保留创建历史，不删除原保护记录。
+
+风险审查另须填写每款软件的`risk_reviews`数组，每项包含当前风险`id`、`status`及具体`reason`。状态为`false_positive`或`accepted_exception`；真实修复须重新渲染。按类别勾选不能替代逐项复核。规则与合理例外见[既有报告质量检查](report-quality.md)。
 
 ```powershell
 python scripts/report_tools.py verify work/formatted.docx --manifest work/regions.json --output-dir work/render-v1 --primary-editor wps --compat-editor word --reuse-render --json work/verify.json

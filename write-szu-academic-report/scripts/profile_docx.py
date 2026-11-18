@@ -49,6 +49,7 @@ def profile(path: Path) -> dict:
     sect = body.find(W + "sectPr") if body is not None else None
     return {
         "file": str(path),
+        "element_inventory": __import__("report_quality").inventory(__import__("docx").Document(path)),
         "paragraphs": len(list(body.iter(W + "p"))) if body is not None else 0,
         "tables": len(tables),
         "drawings": len(list(body.iter(W + "drawing"))) if body is not None else 0,

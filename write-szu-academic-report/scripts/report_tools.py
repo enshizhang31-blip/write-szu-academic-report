@@ -18,7 +18,7 @@ try:
     from report_core import (audit, digest, format_document, heading_level, issues_result,
                          issue, load_manifest, outline, paragraphs, prepare, tables,
                          table_role, validate_outline, write_json, effective_run,
-                         effective_p)
+                         effective_p, MAX_HEADING_LEVEL)
 except ImportError as exc:
     print(json.dumps({'status':'blocked','error':'Missing dependency: '+str(exc),'type':'ImportError'}))
     raise SystemExit(2)
@@ -117,19 +117,17 @@ def validate_review(path, report, rendered):
 def rendered_numbering_issues(rendered):
     """Check Word's displayed labels, not only stored numbering definitions."""
     if rendered.get('backend') not in ('word','wps'): return []
-    items=[]; counters=[0]*5
-    def chinese(n):
-        digits='零一二三四五六七八九'
-        if n < 10:return digits[n]
-        if n < 100:return (digits[n//10] if n>=20 else '')+'十'+(digits[n%10] if n%10 else '')
-        return None
+    items=[]; counters=[0]*MAX_HEADING_LEVEL
     for h in rendered.get('headings',[]):
-        level=h['level'];counters[level-1]+=1
-        for i in range(level,5):counters[i]=0
-        n=counters[level-1];c=chinese(n)
-        expected=(c+'、' if c else None) if level==1 else (('('+c+')' if c else None) if level==2 else (str(n)+'.' if level==3 else ('('+str(n)+')' if level==4 else (chr(0x2460+n-1) if n<=20 else None))))
-        if not h.get('label') or (expected and h['label']!=expected):
-            issue(items,'rendered_heading_numbering',text=h['text'],actual=h.get('label'),expected=expected,page=h['page'])
+        level=h['level']
+        if not isinstance(level,int) or not 1 <= level <= MAX_HEADING_LEVEL:
+            issue(items,'rendered_heading_depth',level=level); continue
+        counters[level-1]+=1
+        for i in range(level,MAX_HEADING_LEVEL):counters[i]=0
+        expected='.'.join(str(n) for n in counters[:level])
+        if any(n==0 for n in counters[:level]):issue(items,'rendered_heading_parent_missing',level=level)
+        if str(h.get('label','')).strip()!=expected:
+            issue(items,'rendered_heading_numbering',text=h.get('text',''),actual=h.get('label'),expected=expected,page=h.get('page'))
     return items
 
 
@@ -165,7 +163,7 @@ def parser():
     q.add_argument('--page-frame',action='store_true',help='Allow section page borders on the working copy')
     q.add_argument('--upgrade-compatibility',action='store_true',help='Explicitly upgrade legacy mode in a COPY; requires visual recheck')
     q=sub.add_parser('doctor');q.add_argument('--json',type=Path);q.add_argument('--probe',action='store_true');q.add_argument('--output-dir',type=Path);q.add_argument('--pandoc',type=Path)
-    for name in ('equations','captions'):
+    for name in ('equations','captions','headings'):
         q=sub.add_parser(name,help='Apply explicit hash-bound edits to a new copy')
         q.add_argument('docx',type=Path);q.add_argument('--output',type=Path,required=True);q.add_argument('--plan',type=Path,required=True)
         q.add_argument('--manifest',type=Path);q.add_argument('--manifest-out',type=Path);q.add_argument('--generated-all',action='store_true');q.add_argument('--json',type=Path)
@@ -185,6 +183,9 @@ def main(argv=None):
         elif command=='equations':
             from report_equations import equations
             result=equations(args.docx,args.output,load_manifest(args.plan),args.editor,manifest,args.manifest_out,args.generated_all,args.pandoc)
+        elif command=='headings':
+            from report_headings import headings
+            result=headings(args.docx,args.output,load_manifest(args.plan),manifest,args.manifest_out,args.generated_all)
         elif command=='captions':
             from report_elements import captions
             result=captions(args.docx,args.output,load_manifest(args.plan),manifest,args.manifest_out,args.generated_all)

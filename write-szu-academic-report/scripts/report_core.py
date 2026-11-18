@@ -21,8 +21,12 @@ from docx.text.paragraph import Paragraph
 from lxml import etree
 
 PREFIX = 'SZUHeading'
-FORMATS = ['chineseCounting', 'chineseCounting', 'decimal', 'decimal', 'decimalEnclosedCircle']
-LABELS = ['%1、', '(%2)', '%3.', '(%4)', '%5']
+MAX_HEADING_LEVEL = 3
+HEADING_SIZES = (15, 14, 12)
+HEADING_BEFORE = (240, 180, 120)
+FORMATS = ['decimal'] * MAX_HEADING_LEVEL
+# One ideographic-space gap belongs to the automatic label, not heading text.
+LABELS = ['%1\u3000', '%1.%2\u3000', '%1.%2.%3\u3000']
 LAYOUT_P = {'keepNext', 'keepLines', 'widowControl', 'pageBreakBefore'}
 ORDERS = {
     'pPr': 'pStyle keepNext keepLines pageBreakBefore framePr widowControl numPr suppressLineNumbers pBdr shd tabs suppressAutoHyphens kinsoku wordWrap overflowPunct topLinePunct autoSpaceDE autoSpaceDN bidi adjustRightInd snapToGrid spacing ind contextualSpacing mirrorIndents suppressOverlap jc textDirection textAlignment textboxTightWrap outlineLvl divId cnfStyle rPr sectPr pPrChange',
@@ -180,8 +184,8 @@ def prepare(source, output, manifest_path, layout_tables=(), fields=(), page_fra
     context = {}
     for pair in heading_parents:
         idx, level = map(int, pair.split(':'))
-        if not 0 <= idx < len(ps) or not 1 <= level <= 5:
-            raise ValueError('parent-heading must be paragraph-index:level (0-based index; level 1..5).')
+        if not 0 <= idx < len(ps) or not 1 <= level <= MAX_HEADING_LEVEL:
+            raise ValueError('parent-heading must be paragraph-index:level (0-based index; level 1..3).')
         context[pid(ps[idx]._p)] = level
     manifest = {'version': 1, 'template': str(Path(source).resolve()), 'template_sha256': digest(source),
                 'heading_context': context,
@@ -325,23 +329,29 @@ def set_font(run_or_style, size, family='SimSun', bold=False, latin=None):
     node(rpr, 'bCs', val='1' if bold else '0')
 
 
-def ensure_styles(doc):
-    from report_elements import ensure_element_styles
-    ensure_element_styles(doc)
-    for level in range(1, 6):
+def ensure_heading_styles(doc):
+    for level in range(1, MAX_HEADING_LEVEL + 1):
         name = PREFIX + str(level)
         st = doc.styles[name] if name in doc.styles else doc.styles.add_style(name, WD_STYLE_TYPE.PARAGRAPH)
         st.base_style = None
-        set_font(st, 14 if level == 1 else 12, 'SimHei' if level == 1 else 'SimSun', level == 1)
+        set_font(st, HEADING_SIZES[level-1], 'SimHei', True)
         ppr = st.element.get_or_add_pPr()
         node(ppr, 'outlineLvl', val=level-1)
-        node(ppr, 'ind', left=480 if level >= 3 else 0, leftChars=200 if level >= 3 else 0, firstLine=0, firstLineChars=0)
+        node(ppr, 'ind', left=0, right=0, leftChars=0, rightChars=0, firstLine=0, firstLineChars=0)
         for key in ('hanging', 'hangingChars'):
             ppr.find(qn('w:ind')).attrib.pop(qn('w:' + key), None)
         node(ppr, 'keepNext')
         node(ppr, 'keepLines')
-        node(ppr, 'spacing', before=120, after=60, line=240, lineRule='auto')
-    for name, size in [('SZUBody', 10.5), ('SZUCaption', 10.5), ('SZUTable', 10.5), ('CodeBox', 9)]:
+        spacing = node(ppr, 'spacing'); spacing.attrib.clear()
+        node(ppr, 'spacing', before=HEADING_BEFORE[level-1], after=120, line=240, lineRule='auto')
+        node(ppr, 'jc', val='left')
+
+
+def ensure_styles(doc):
+    from report_elements import ensure_element_styles
+    ensure_element_styles(doc)
+    ensure_heading_styles(doc)
+    for name, size in [('SZUBody', 10.5), ('SZUCaption', 9), ('SZUTable', 10.5), ('CodeBox', 9)]:
         st = doc.styles[name] if name in doc.styles else doc.styles.add_style(name, WD_STYLE_TYPE.PARAGRAPH)
         st.base_style = None
         set_font(st, size, latin='Times New Roman')
@@ -362,22 +372,23 @@ def new_numbering(doc, protected_styles=()):
     num_id = max([int(x.get(qn('w:numId'))) for x in root.findall(qn('w:num'))] + [0]) + 1
     ab = OxmlElement('w:abstractNum'); ab.set(qn('w:abstractNumId'), str(abstract_id))
     node(ab, 'multiLevelType', val='multilevel')
-    for i in range(5):
+    for i in range(MAX_HEADING_LEVEL):
         lv = OxmlElement('w:lvl'); lv.set(qn('w:ilvl'), str(i)); ab.append(lv)
         node(lv, 'start', val=1); node(lv, 'numFmt', val=FORMATS[i])
         # Omission uses OOXML's default: restart after the immediately preceding
         # level. Explicit lvlRestart produced missing labels in desktop Word.
         node(lv, 'pStyle', val=PREFIX + str(i+1))
         node(lv, 'suff', val='nothing'); node(lv, 'lvlText', val=LABELS[i]); node(lv, 'lvlJc', val='left')
-        ppr = node(lv, 'pPr'); node(ppr, 'ind', left=480 if i >= 2 else 0, leftChars=200 if i >= 2 else 0, firstLine=0, firstLineChars=0)
-        rpr = node(lv, 'rPr'); family = 'SimHei' if i == 0 else 'SimSun'
+        ppr = node(lv, 'pPr'); node(ppr, 'ind', left=0, right=0, leftChars=0, firstLine=0, firstLineChars=0)
+        rpr = node(lv, 'rPr'); family = 'SimHei'
         node(rpr, 'rFonts', ascii=family, hAnsi=family, eastAsia=family)
-        node(rpr, 'b', val=1 if i == 0 else 0); node(rpr, 'sz', val=28 if i == 0 else 24)
+        node(rpr, 'b', val=1); node(rpr, 'bCs', val=1)
+        node(rpr, 'sz', val=HEADING_SIZES[i]*2); node(rpr, 'szCs', val=HEADING_SIZES[i]*2)
     first_num = root.find(qn('w:num'))
     if first_num is not None: first_num.addprevious(ab)
     else: root.append(ab)
     num = OxmlElement('w:num'); num.set(qn('w:numId'), str(num_id)); node(num, 'abstractNumId', val=abstract_id); root.append(num)
-    for i in range(5):
+    for i in range(MAX_HEADING_LEVEL):
         if PREFIX+str(i+1) in protected_styles:continue
         pr = doc.styles[PREFIX+str(i+1)].element.get_or_add_pPr()
         np = node(pr,'numPr'); node(np,'ilvl',val=i); node(np,'numId',val=num_id)
@@ -385,21 +396,23 @@ def new_numbering(doc, protected_styles=()):
 
 
 def apply_heading(p, level, num_id):
-    if not 1 <= level <= 5:
-        raise ValueError('Heading level must be 1..5')
+    if not 1 <= level <= MAX_HEADING_LEVEL:
+        raise ValueError('Heading level must be 1..3')
     p.style = PREFIX + str(level)
     ppr = p._p.get_or_add_pPr()
     node(ppr, 'outlineLvl', val=level-1)
+    for old in list(ppr.findall(qn('w:tabs'))): ppr.remove(old)
     np = node(ppr, 'numPr'); node(np, 'ilvl', val=level-1); node(np, 'numId', val=num_id)
-    ind = node(ppr, 'ind', left=480 if level >= 3 else 0, leftChars=200 if level >= 3 else 0, firstLine=0, firstLineChars=0)
+    ind = node(ppr, 'ind', left=0, right=0, leftChars=0, rightChars=0, firstLine=0, firstLineChars=0)
     for a in ('hanging', 'hangingChars'):
         ind.attrib.pop(qn('w:' + a), None)
     node(ppr, 'keepNext', val=1); node(ppr, 'keepLines', val=1)
     node(ppr, 'pageBreakBefore', val=0)
-    node(ppr, 'spacing', before=120, after=60, line=240, lineRule='auto')
+    spacing = node(ppr, 'spacing'); spacing.attrib.clear()
+    node(ppr, 'spacing', before=HEADING_BEFORE[level-1], after=120, line=240, lineRule='auto')
     p.alignment = WD_ALIGN_PARAGRAPH.LEFT
     for r in p.runs:
-        set_font(r, 14 if level == 1 else 12, 'SimHei' if level == 1 else 'SimSun', level == 1)
+        set_font(r, HEADING_SIZES[level-1], 'SimHei', True)
 
 
 def heading_level(p):
@@ -481,7 +494,7 @@ def validate_outline(entries):
     for e in entries:
         level = e.get('level')
         if level is None: continue
-        if not isinstance(level, int) or isinstance(level, bool) or not 1 <= level <= 5:
+        if not isinstance(level, int) or isinstance(level, bool) or not 1 <= level <= MAX_HEADING_LEVEL:
             issue(items, 'invalid_heading_level', index=e.get('index')); continue
         if level > 1 and level-1 not in stack:
             issue(items, 'heading_parent_missing', index=e.get('index'))
@@ -550,7 +563,7 @@ def format_document(source, output, manifest=None, outline_data=None, generated_
     if manifest:
         before = audit_protection(doc, manifest, source)
         if before: raise ValueError('Template protection failed before formatting: ' + json.dumps(before[:3], ensure_ascii=False))
-    reserved = {PREFIX+str(i) for i in range(1,6)} | {'SZUBody','SZUCaption','SZUTable','CodeBox'}
+    reserved = {PREFIX+str(i) for i in range(1,MAX_HEADING_LEVEL+1)} | {'SZUBody','SZUCaption','SZUTable','CodeBox'}
     if manifest and reserved.intersection(manifest['styles']):
         # Avoid changing inherited template formatting through shared styles.
         probe = Document(source); ensure_styles(probe)
@@ -616,7 +629,7 @@ def format_document(source, output, manifest=None, outline_data=None, generated_
         pf.space_before = Pt(0); pf.space_after = Pt(6 if style == 'SZUBody' and not visual else 0)
         pf.line_spacing = 1.25 if style == 'SZUBody' and not visual else 1.0
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER if caption or visual else WD_ALIGN_PARAGRAPH.LEFT
-        for run in p.runs: set_font(run, 9 if code else 10.5, latin='Times New Roman')
+        for run in p.runs: set_font(run, 9 if code or caption else 10.5, latin='Times New Roman')
     original_tables = {r['id']: r for r in manifest['tables']} if manifest else {}
     for t in tables(doc):
         r = original_tables.get(table_id(t))
@@ -648,6 +661,8 @@ def audit(doc, manifest=None, path=None):
     items = audit_protection(doc, manifest, path) if manifest else []
     from report_elements import audit_elements
     items.extend(audit_elements(doc))
+    from report_quality import audit_quality
+    items.extend(audit_quality(doc))
     if manifest is None:
         issue(items, 'scope_assumed_entire_document_generated', 'warning')
     protected = {r['id'] for r in manifest['paragraphs']} if manifest else set()
@@ -657,7 +672,7 @@ def audit(doc, manifest=None, path=None):
     numbering = doc.part.numbering_part.element
     used_num = None
     for i, p in enumerate(paragraphs(doc)):
-        if pid(p._p) in protected:
+        if pid(p._p) in protected and pid(p._p) not in (manifest or {}).get('heading_format_ids',[]):
             context_level = manifest.get('heading_context',{}).get(pid(p._p))
             if context_level:
                 stack = {k:v for k,v in stack.items() if k < context_level}
@@ -678,6 +693,9 @@ def audit(doc, manifest=None, path=None):
             if effective_p(p, 'jc', 'val') != 'center': issue(items, 'figure_caption_not_centered', paragraph=i)
         if caption and re.match(r'^[图表]\s+\d', p.text): issue(items, 'caption_label_space', paragraph=i)
         if visual and effective_p(p, 'keepNext','val') not in ('1','true', None): issue(items, 'figure_caption_keep_next_missing', paragraph=i)
+        if level and level > MAX_HEADING_LEVEL:
+            issue(items, 'heading_depth_requires_restructure', paragraph=i, level=level)
+            continue
         if level:
             counts['headings'] += 1
             if level > 1 and level-1 not in stack: issue(items, 'heading_parent_missing', paragraph=i)
@@ -685,9 +703,9 @@ def audit(doc, manifest=None, path=None):
             expected_style = PREFIX + str(level)
             if p.style.style_id != expected_style: issue(items, 'heading_style_mismatch', paragraph=i, expected=expected_style)
             if effective_p(p, 'outlineLvl','val') != str(level-1): issue(items, 'heading_outline_level', paragraph=i)
-            expected_left = '480' if level >= 3 else '0'
+            expected_left = '0'
             if effective_p(p,'ind','left') != expected_left or effective_p(p,'ind','firstLine') != '0': issue(items, 'heading_indent', paragraph=i)
-            if effective_p(p,'ind','leftChars') != ('200' if level >= 3 else '0') or effective_p(p,'ind','firstLineChars') not in (None,'0') or effective_p(p,'ind','hanging') not in (None,'0'):
+            if effective_p(p,'ind','leftChars') != '0' or effective_p(p,'ind','firstLineChars') not in (None,'0') or effective_p(p,'ind','hanging') not in (None,'0'):
                 issue(items, 'heading_character_indent', paragraph=i)
             np = p._p.pPr.find(qn('w:numPr')) if p._p.pPr is not None else None
             nid = value(np, 'numId'); ilvl = value(np, 'ilvl')
@@ -697,12 +715,20 @@ def audit(doc, manifest=None, path=None):
             levels = numbering.xpath('./w:abstractNum[@w:abstractNumId="'+str(aid)+'"]/w:lvl[@w:ilvl="'+str(level-1)+'"]')
             if not levels or value(levels[0],'numFmt') != FORMATS[level-1] or value(levels[0],'lvlText') != LABELS[level-1] or (level > 1 and value(levels[0],'lvlRestart') is not None):
                 issue(items, 'heading_numbering_definition', paragraph=i)
+            if levels:
+                nr=levels[0].find(qn('w:rPr')); ni=levels[0].find(qn('w:pPr'))
+                if value(nr,'sz')!=str(HEADING_SIZES[level-1]*2) or value(nr,'b') not in ('1','true') or value(nr,'rFonts','eastAsia') not in ('SimHei','黑体'):
+                    issue(items,'heading_number_font',paragraph=i)
+                if value(ni,'ind','left')!='0' or value(ni,'ind','firstLine')!='0' or value(levels[0],'suff')!='nothing':
+                    issue(items,'heading_number_alignment',paragraph=i)
             if nums and nums[0].find(qn('w:lvlOverride')) is not None: issue(items, 'unexpected_numbering_override', paragraph=i)
             if used_num and nid != used_num: issue(items, 'heading_numbering_sequence_changed', paragraph=i)
             used_num = nid
             if re.match(r'^\s*(?:[一二三四五六七八九十]+、|\([一二三四五六七八九十\d]+\)|\d+\.|[①-⑳])', p.text): issue(items, 'manual_heading_numbering', paragraph=i)
-            expected_size = 28 if level == 1 else 24
-            expected_font = 'SimHei' if level == 1 else 'SimSun'
+            expected_size = HEADING_SIZES[level-1]*2
+            expected_font = 'SimHei'
+            if effective_p(p,'spacing','before') != str(HEADING_BEFORE[level-1]) or effective_p(p,'spacing','after') != '120': issue(items,'heading_spacing',paragraph=i)
+            if effective_p(p,'jc','val') != 'left': issue(items,'heading_alignment',paragraph=i)
         else:
             expected_size = 18 if role == 'code' or p.style.name == 'CodeBox' else 21
             expected_font = 'SimSun'
@@ -719,7 +745,7 @@ def audit(doc, manifest=None, path=None):
             if re.search(r'[A-Za-z0-9]',r.text) and (props.get('ascii') not in aliases.get(lf,{lf}) or props.get('hAnsi') not in aliases.get(lf,{lf})): issue(items, 'latin_font', paragraph=i)
             if props.get('color') not in (None,'auto','000000') or props.get('theme_color'): issue(items, 'nonblack_text', paragraph=i)
             if props.get('theme_font'): issue(items, 'unresolved_theme_font', paragraph=i)
-            if level and ((props.get('bold') in ('1','true')) != (level == 1)): issue(items, 'heading_bold', paragraph=i)
+            if level and ((props.get('bold') in ('1','true')) != True): issue(items, 'heading_bold', paragraph=i)
     for i,t in enumerate(tables(doc)):
         from report_reflow import candidate_reason
         record=next((r for r in (manifest or {}).get('tables',[]) if r['id']==table_id(t)),{})

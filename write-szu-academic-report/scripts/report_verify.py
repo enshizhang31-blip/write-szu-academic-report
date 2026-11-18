@@ -23,7 +23,7 @@ def verify(docx,manifest,out,primary='wps',compat='word',reuse=False,review_path
     from report_equations import inventory
     from report_elements import metadata
     native=inventory(Document(docx));elements=metadata(Document(docx))
-    required_checks=CHECKS+(['equation_semantics','equation_layout_and_numbers'] if native else [])+(['table_captions_above','table_notes_below'] if elements['captions'] else [])
+    required_checks=CHECKS+(['equation_semantics','equation_layout_and_numbers'] if native else [])+(['table_captions_above','table_notes_below'] if __import__('report_quality').inventory(Document(docx))['captions'] else [])
     for editor in editors:
         rd=out/editor
         try:
@@ -54,7 +54,7 @@ def verify(docx,manifest,out,primary='wps',compat='word',reuse=False,review_path
             if rendered.get('roundtrip') and not rendered['roundtrip'].get('numbering_stable'):issue(local_issues,'roundtrip_numbering_changed')
             issues.extend({**i,'editor':editor} for i in local_issues)
             blank={'backend':editor,'version':rendered.get('version'),'render_pdf_sha256':rendered['pdf_sha256'],'render_sha256':render_fingerprint(rendered),'pages_reviewed':[],
-                   'visual_pass':False,'visual_notes':'','checks_passed':[],'required_checks':required_checks,'warning_rules_reviewed':[],'render_risk_rules_reviewed':[]}
+                   'visual_pass':False,'visual_notes':'','checks_passed':[],'required_checks':required_checks,'warning_rules_reviewed':[],'render_risk_rules_reviewed':[],'risk_reviews':[],'unresolved_findings':[]}
             template['editors'][editor]=blank
             r=review_map.get(editor,{})
             # Validate in memory without generating review files which imply human approval.
@@ -66,11 +66,14 @@ def verify(docx,manifest,out,primary='wps',compat='word',reuse=False,review_path
             if r.get('render_sha256')!=render_fingerprint(rendered):checks.append('review_stale_render_bundle')
             if sorted(r.get('pages_reviewed',[]))!=list(range(1,rendered['pages']+1)):checks.append('visual_pages_incomplete')
             if not r.get('visual_pass') or not r.get('visual_notes'):checks.append('visual_review_pending')
+            if r.get('unresolved_findings'):checks.append('manual_findings_unresolved')
             if not set(required_checks).issubset(r.get('checks_passed',[])):checks.append('visual_checklist_incomplete')
             warn={i['rule'] for i in issues if i['severity']=='warning'}
             if not warn.issubset(r.get('warning_rules_reviewed',[])):checks.append('warnings_not_reviewed')
             risks={i['rule'] for i in rendered.get('risks',[])}
             if not risks.issubset(r.get('render_risk_rules_reviewed',[])):checks.append('render_risks_not_reviewed')
+            from report_quality import review_pending
+            checks.extend(review_pending(rendered.get('risks',[]),r.get('risk_reviews',[])))
             states[editor]={'status':'passed' if not checks and not any(i['severity']=='error' for i in local_issues) else 'review_pending','version':rendered.get('version'),'pages':rendered['pages'],'pending':checks,'risks':rendered.get('risks',[])}
             pending.extend(editor+':'+x for x in checks)
         except Exception as exc:

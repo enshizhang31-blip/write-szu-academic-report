@@ -16,7 +16,7 @@ class WorkflowTests(unittest.TestCase):
 
     def test_office_nested_heading_metadata(self):
         from report_editors import normalize_headings
-        h={'level':1,'label':'一、','text':'实验方法'}
+        h={'level':1,'label':'1','text':'实验方法'}
         self.assertEqual(normalize_headings([[h],None,[[h]]]),[h,h])
         self.assertEqual(normalize_headings(h),[h])
         with self.assertRaises(ValueError):normalize_headings('invalid')
@@ -170,6 +170,11 @@ class WorkflowTests(unittest.TestCase):
         for x in review['editors'].values():x.update(pages_reviewed=[1],visual_pass=True,visual_notes='Mock workflow test',checks_passed=CHECKS,warning_rules_reviewed=[i['rule'] for i in r['issues'] if i['severity']=='warning'])
         rp=self.root/'review.json';write_json(rp,review)
         r,code=verify(src,None,out,reuse=True,review_path=rp);self.assertEqual(code,0)
+        review['editors']['wps']['unresolved_findings']=['Source screenshot cuts off a curve']
+        write_json(rp,review)
+        r,code=verify(src,None,out,reuse=True,review_path=rp)
+        self.assertEqual(code,3);self.assertFalse(r['dual_editor_verified'])
+        review['editors']['wps']['unresolved_findings']=[];write_json(rp,review)
         for filename in ['report.pdf','page-1.png']:
             p=out/'wps'/filename;original=p.read_bytes();p.write_bytes(b'changed')
             r,code=verify(src,None,out,reuse=True,review_path=rp)

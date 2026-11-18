@@ -4,7 +4,7 @@
 
 ## 主要能力
 
-- 按正文内容建立最多五级标题，使用真实多级编号和 Word 大纲级别，下级随上级重启。
+- 按正文内容建立三级数字标题，使用真实多级编号和 Word 大纲级别，下级随上级重启。
 - 在授权区域填写或转换布局表，保留保护清单、原文、图片、代码和教师表单；正文不再由每段一行的大表格承载。
 - 数据表使用0.5磅黑色单实线、白色表头及白／浅灰交替正文行；代码采用独立9磅代码框。
 - Word UnicodeMath与WPS LaTeX输入经实际工具生成可编辑原生公式；独立公式居中，引用式号位于右侧，支持SEQ/REF域并核验保存重开。
@@ -12,15 +12,15 @@
 - 探测两款软件的实际导出能力，分别生成200 DPI页图，核验实际编号及保存重开稳定性。
 - 结构审计、渲染风险提示与逐页审查共同验收；审查绑定当前文档和渲染哈希，文件修改后失效。
 
-| 标题级别 | 序号 | 字体字号 | 加粗 | 段落左缩进 |
+| 标题级别 | 编号示例 | 字体字号 | 对齐 | 段前／段后 |
 |---|---|---|---|---|
-| 一级 | 一、二、三、 | 黑体14磅 | 是 | 0 |
-| 二级 | (一)(二)(三) | 宋体12磅 | 否 | 0 |
-| 三级 | 1.、2.、3. | 宋体12磅 | 否 | 24磅／两字符 |
-| 四级 | (1)(2)(3) | 宋体12磅 | 否 | 24磅／两字符 |
-| 五级 | ①②③ | 宋体12磅 | 否 | 24磅／两字符 |
+| 一级 | `1` | 小三15磅，黑体加粗 | 顶格 | 12／6磅 |
+| 二级 | `1.1` | 四号14磅，黑体加粗 | 顶格 | 9／6磅 |
+| 三级 | `1.1.1` | 小四12磅，黑体加粗 | 顶格 | 6／6磅 |
 
-不强制每篇报告使用全部五级；步骤、正文列举和图题不会因为带数字就自动升级为标题。
+编号末尾无点、无顿号，编号后一个汉字间隙；各级首行无额外缩进，长标题续行顶格。标题与下段同页，下级随父级变化重启。正文保持五号宋体／Times New Roman。遇到更深的旧标题先审查、重组，不自动降级；操作步骤、列举和题注不自动升级为标题。
+
+字体梯度参考深圳大学本科毕业论文规范，数字编号参考GB/T 7713.2—2022；默认三级和段前12／9／6磅是课程报告配置，不冒充学校全部课程或国家标准的统一强制要求。详见[规范来源及适用范围](write-szu-academic-report/references/heading-sources.md)。
 
 ## 安装与调用
 
@@ -72,6 +72,7 @@ $write-szu-academic-report 请根据实验要求和真实材料重构这份报�
 | `prepare` | 创建工作副本、保护清单和授权填写区域 |
 | `reflow` | 受控展开明确授权的正文布局表 |
 | `outline` | 提取正文、建立并检查语义标题树 |
+| `headings` | 显式授权迁移既有标题，保留保护清单及前后历史 |
 | `format` | 在允许区域应用标题、正文、表格和代码格式 |
 | `equations` | UnicodeMath经Word或LaTeX片段经Pandoc生成可编辑OMML |
 | `captions` | 按显式计划移动、关联并格式化表题、图题与表注 |
@@ -95,24 +96,20 @@ python write-szu-academic-report/scripts/report_tools.py render report.docx --ba
 
 退出码：0为当前命令完成；1为结构错误；2为依赖、输入或运行阻塞；3为审查未完成。仅 `verify` 的 `delivery_ready=true` 表示相应检查完成；实验材料缺项仍需披露。缺少必需软件实际检查时不能宣称双软件通过。
 
-## 验证
+## 既有报告迁移与验证
+
+先执行`prepare`建立保护清单，使用`profile`／`outline`提取哈希、段落ID与索引。为全部标题建立显式三级计划，核对父级与正文主题；计划结构见[工具说明](write-szu-academic-report/references/tools.md)。已有保护清单可直接沿用，不能为消除错误重新建立宽松基线。
 
 ```powershell
+python write-szu-academic-report/scripts/report_tools.py headings work/report.docx --manifest work/regions.json --plan work/headings.json --output work/new-headings.docx --manifest-out work/new-regions.json --json work/heading-result.json
+python write-szu-academic-report/scripts/report_tools.py audit work/new-headings.docx --manifest work/new-regions.json --json work/audit.json
 python -m unittest discover -s write-szu-academic-report/scripts -p "test_*.py" -v
+python write-szu-academic-report/scripts/build_heading_sample.py work/heading-sample.docx
 ```
 
-本次公式与题注更新运行47项测试全部通过，覆盖五级样式与重启定义、模板保护、布局转换、边框冲突、缺失软件、失效审查记录、原生公式、编号引用、表题移动及9磅字号回归。技能校验器通过。
+2026-11-18：62项回归测试通过，技能校验器通过。真实报告在WPS和Word中各31页，28个标题保存重开后编号稳定，正文及28个媒体文件完整保留。另用不含个人信息的单页样例验证三级编号重启、长标题换行与两软件保存重开。版本、检查方法和未解决项见[测试结果](TESTING.md)。
 
-本机实际报告验证使用WPS 12.1.0.24034和Word 16.0.20326.20140：两者均为12页，逐页检查完成，报告实际使用的21个一级至三级标题在保存重开后编号稳定。这是特定报告与版本的实测，不代表所有版本或全部文档均已验证；第四、第五级的覆盖来自结构回归测试。自动图像检测只生成提示，不能自行填写“视觉通过”。
-
-2026-11-17公式更新另用WPS 12.1.0.24034、Word 16.0.20527.20192与Pandoc 2.12验证通用隔离样例：LaTeX输入生成8个原生公式，两软件各3页；UnicodeMath输入生成5个原生公式，两软件各1页。四组均完成逐页检查及保存重开，核对上/下标、分式、根式、求和、矩阵、多行公式、右侧式号、REF引用、表上题注、表下注释和跨页表头。两款软件的数学减号序列化差异保留为需审查的警告；WPS数学PDF文本提取问题使用页图复核，不改写公式。通用起始稿与表格参考模板也分别完成两软件渲染检查。本次未修改任何用户报告；结果不代表所有Office版本与所有LaTeX语法均兼容。
-
-可重建通用样例（输出目录须新建，之后再用render/verify审查）：
-
-```powershell
-python write-szu-academic-report/scripts/build_equation_sample.py work/latex-sample --editor wps --pandoc C:/tools/pandoc.exe
-python write-szu-academic-report/scripts/build_equation_sample.py work/unicode-sample --editor word
-```
+真实报告原有两幅截图下部不完整，验证器维持`delivery_ready=false`，没有将成功导出误报为全部视觉验收通过。新渲染的风险需要逐项记录，旧审查记录不能直接套用。公式、表上题注与细线表格能力保留；本次没有重新运行公式转换的双软件实机样例，公式相关单元回归已运行。
 
 ## 公开内容与许可证
 

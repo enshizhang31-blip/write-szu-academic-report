@@ -1,6 +1,12 @@
 __pycache__/
 *.py[cod]
-*.tmp
-audit.json
-template-audit.json
-
+work/
+outputs/
+private/
+*.pdf
+*.png
+*.doc
+*.zip
+*.docx
+!write-szu-academic-report/assets/strict-starter.docx
+!write-szu-academic-report/assets/table-format-reference.docx

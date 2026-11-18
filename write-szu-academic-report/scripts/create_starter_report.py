@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create an explicitly unfinished starter with the five-level style system."""
+"""Create an explicitly unfinished starter with the three-level decimal style system."""
 import argparse
 from pathlib import Path
 from docx import Document

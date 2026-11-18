@@ -1,11 +1,13 @@
 ---
 name: write-szu-academic-report
-description: Create, restructure, format, and audit Shenzhen University (SZU / 深圳大学 / 深大) academic and lab reports in DOCX. Use for Chinese report writing, five-level headings, editable UnicodeMath / LaTeX equations, centered captions above thin-line tables, and WPS / Microsoft Word verification while preserving templates and experimental evidence.
+description: Create, restructure, format, and audit Shenzhen University (SZU / 深圳大学 / 深大) academic and lab reports in DOCX. Use for Chinese report writing, three-level decimal headings, editable UnicodeMath / LaTeX equations, centered captions above thin-line tables, and WPS / Microsoft Word verification while preserving templates and experimental evidence.
 ---
 
 # 深圳大学学术与实验报告
 
 用户明确要求优先。使用前读取 [格式规范](references/format-standard.md)；调用工具前读取 [工具接口与示例](references/tools.md)。参考报告只提供视觉参考，不自动决定标题层级，也不证明其中的事实正确。
+
+默认采用用户约定的课程实验报告配置，不等同于学校毕业论文统一规范。对比毕业论文规范时注明适用文种和来源；未获明确要求，不改变已选定标题方案或强加摘要、致谢等组成部分。处理既有报告时同时读取[既有报告质量检查](references/report-quality.md)。
 
 首次处理报告时询问主要编辑软件；同一任务已经回答则沿用，不重复询问。当前默认为 **WPS 为主、Word 兼容**；实际安装版本与导出能力用 `doctor` 探测。注册存在不等于渲染可用。
 
@@ -16,15 +18,17 @@ description: Create, restructure, format, and audit Shenzhen University (SZU / �
 3. 同级主题保持一致的划分依据和相近的抽象程度，子主题必须属于父主题。步骤、列举、代码说明、图题不自动升级为标题。避免只有一个子节或极短内容的无意义细分。
 4. 分清方法、实现、结果、分析、局限与后续建议。相关结果、图表和解释就近组织。固定模板栏目保留原文与顺序；明确的上位标题计入语义结构，纯表单标签只作容器标签。
 
-| 级别 | 序号 | 字体字号 | 加粗 | 段落左缩进 |
-|---|---|---|---|---|
-| 一级 | 一、二、三、 | 黑体14磅／四号 | 是 | 0 |
-| 二级 | (一)(二)(三) | 宋体12磅／小四 | 否 | 0 |
-| 三级 | 1.、2.、3. | 宋体12磅／小四 | 否 | 两字符／24磅 |
-| 四级 | (1)(2)(3) | 宋体12磅／小四 | 否 | 两字符／24磅 |
-| 五级 | ①②③ | 宋体12磅／小四 | 否 | 两字符／24磅 |
+| 级别 | 序号 | 字体字号 | 加粗 | 对齐 | 段前／段后 |
+|---|---|---|---|---|---|
+| 一级 | 1、2（编号后不加顿号或点） | 黑体15磅／小三 | 是 | 顶格 | 12／6磅 |
+| 二级 | 1.1、1.2 | 黑体14磅／四号 | 是 | 顶格 | 9／6磅 |
+| 三级 | 1.1.1、1.1.2 | 黑体12磅／小四 | 是 | 顶格 | 6／6磅 |
 
-三级是独立的1.、2.、3.，不是1.1.1。括号使用半角。三级至五级首行额外缩进为0，不用空格模拟。标题字体规则覆盖正文中英文字体规则。使用相应Word大纲级别与真实多级编号，下级随上级重启；最多五级，不要求全部使用。
+默认三级学术报告方案：编号末尾不加点，编号与标题间留一个汉字宽度。各级左缩进、首行缩进均为0；长标题续行保持段落左边界。标题及其自动编号均用黑体加粗，单倍行距，与下段同页。三级足以表达一般课程报告；遇到更深层级先重组，不自动压平或误作正文。
+
+编号采用真实多级列表，下级随上级重启；`SZUHeading1`至`SZUHeading3`对应大纲1至3级。不得手写序号叠加。依据与适用范围见[标题规范来源](references/heading-sources.md)：字体梯度参考深大本科毕业论文要求，数字编号参考GB/T 7713.2—2022；15／14／12磅及段前12／9／6磅为课程报告选定配置，不称国家统一强制值。
+
+已保护报告的标题迁移用`headings --plan ... --manifest ... --manifest-out ...`，逐项核对原文、授权并保留前后记录。不能通过全局格式化或删除保护项更换标题。
 
 ## 模板与新增内容
 
@@ -56,6 +60,7 @@ description: Create, restructure, format, and audit Shenzhen University (SZU / �
    调用`profile`提取当前哈希和段落标识，再用`equations`和`format --caption-plan`（或`captions`）应用显式计划。受保护目标需逐项授权并生成新保护清单，保留变更前后记录，不删除保护项。移动后重新提取索引。
 4. `doctor --probe`在安全独立空白实例中实测导出。`render --backend wps`与`--backend word`分别产生PDF、默认200 DPI页图、实际编号、版本和哈希。自动化只打开临时副本，不改用户全局显示设置，不关闭已有文档，不批量终止软件；无法确认独立实例则停止并报告阻塞。捆绑LibreOffice只算该后端的检查，不能替代WPS或Word。
 5. 结构检查识别布局表格、线宽、边框覆盖、固定行高、编号及图题风险；图像诊断生成疑似断线、重复边框、裁切、留白等提示和证据图。重叠、外框闭合、图片可读性及所有提示仍须逐页人工／模型审查，不自动填写视觉通过。
+   所有真实数据表与现有题注均需检查，不能因缺少工具元数据或属于原文而跳过。每个渲染风险须逐项记录处理结论；同一类别在不同页出现不能一次勾选全部通过。修复后重新渲染，旧记录失效。
 6. `verify --primary-editor wps --compat-editor word`分别检查两款软件。审查记录绑定当前DOCX、软件版本、PDF、页图与渲染记录哈希，修改后失效。任何必需软件缺少实际检查，禁止宣称双软件验收通过。
    含公式时还必须保存重开临时副本，核对原生公式数量、结构、编号和引用；逐页检查分式、上下标、根式、矩阵、多行公式以及表题在表上同页、表注在表下。自动结构检查不能代填公式语义或视觉通过。
 

@@ -20,16 +20,16 @@ class ReportTests(unittest.TestCase):
         base=Path(os.environ.get('SZU_TEST_ROOT',str(Path.cwd()/'work'/'szu-tests'))).resolve();base.mkdir(parents=True,exist_ok=True)
         self.temp=tempfile.TemporaryDirectory(dir=base);self.root=Path(self.temp.name)
     def tearDown(self): self.temp.cleanup()
-    def test_all_five_levels_and_restart_definition(self):
+    def test_three_levels_and_restart_definition(self):
         d=Document();ensure_styles(d);n=new_numbering(d)
-        for lev in [1,2,3,4,5,4,5,3,4,5,2,3,1,2,3,4,5]:
+        for lev in [1,2,3,3,2,3,1,2,3]:
             p=d.add_paragraph('标题内容');apply_heading(p,lev,n)
         f=self.root/'levels.docx';d.save(f);d=Document(f)
         self.assertEqual(audit(d)['errors'],0)
-        self.assertEqual([heading_level(p) for p in d.paragraphs],[1,2,3,4,5,4,5,3,4,5,2,3,1,2,3,4,5])
+        self.assertEqual([heading_level(p) for p in d.paragraphs],[1,2,3,3,2,3,1,2,3])
         for p in d.paragraphs:
             level=heading_level(p)
-            self.assertEqual(effective_p(p,'ind','left'),'480' if level>=3 else '0')
+            self.assertEqual(effective_p(p,'ind','left'),'0')
             self.assertEqual(effective_p(p,'outlineLvl','val'),str(level-1))
     def make_template(self):
         d=Document();d.add_paragraph('课程及实验要求：不得改写')
@@ -92,7 +92,7 @@ class ReportTests(unittest.TestCase):
         d=Document();ensure_styles(d);n=new_numbering(d)
         p=d.add_paragraph('实验方法');apply_heading(p,1,n)
         p=d.add_paragraph('具体方法');apply_heading(p,2,n)
-        p.runs[0].bold=True;p.paragraph_format.left_indent=Pt(30)
+        p.runs[0].bold=False;p.paragraph_format.left_indent=Pt(30)
         rules={i['rule'] for i in audit(d)['issues']}
         self.assertIn('heading_bold',rules);self.assertIn('heading_indent',rules)
     def test_evidence_and_review_never_auto_pass(self):
@@ -104,9 +104,9 @@ class ReportTests(unittest.TestCase):
         node(node(t.cell(0,0)._tc.get_or_add_tcPr(),'tcBorders'),'bottom',val='nil')
         self.assertIn('cell_border_override',{i['rule'] for i in audit(d)['issues']})
     def test_rendered_numbering_catches_word_only_failure(self):
-        render={'backend':'word','headings':[{'level':1,'label':'一、','text':'方法','page':1},{'level':2,'label':'','text':'实现','page':1}]}
+        render={'backend':'word','headings':[{'level':1,'label':'1','text':'方法','page':1},{'level':2,'label':'','text':'实现','page':1}]}
         self.assertTrue(rendered_numbering_issues(render))
-        render['headings'][1]['label']='(一)'
+        render['headings'][1]['label']='1.1'
         self.assertFalse(rendered_numbering_issues(render))
     def test_explicit_outline_rewrites_wrong_existing_heading(self):
         d=Document();d.add_paragraph('9. 原先错误的标题');src=self.root/'draft.docx';d.save(src)
@@ -145,11 +145,11 @@ def visual_fixture(output):
     heading('实验方法与实现',1)
     heading('标题分级与内容组织',2)
     heading('依据正文包含关系建立标题层级并检查多行标题在实际打印页面中的缩进和换行对齐效果',3)
-    heading('结构检查方法',4)
-    heading('检查父子关系',5);body('本节验证标题对应的主题、层级与段落内容一致。脚本检查格式，语义仍须逐节审查。')
-    heading('检查同级关系',5);body('同级标题采用相同的划分依据，避免将整体流程与某个参数并列。')
-    heading('视觉检查方法',4)
-    heading('检查段落缩进',5);body('本节验证上级变化后五级编号重新开始，正文首行保持两个字符缩进。')
+    heading('结构检查方法',2)
+    heading('检查父子关系',3);body('本节验证标题对应的主题、层级与段落内容一致。脚本检查格式，语义仍须逐节审查。')
+    heading('检查同级关系',3);body('同级标题采用相同的划分依据，避免将整体流程与某个参数并列。')
+    heading('视觉检查方法',2)
+    heading('检查段落缩进',3);body('本节验证上级变化后三级编号重新开始，正文首行保持两个字符缩进。')
     add_code_box(d,'def evaluate(result):\n    return result is not None')
     body('evaluate接收结果对象，返回结果是否存在。此代码仅为排版测试，不是用户实验结果。')
     heading('长正文与分页',2)
