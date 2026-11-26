@@ -2,7 +2,7 @@
 
 ## 规范范围
 
-深圳大学《本科生毕业论文（设计）撰写规范及要求（修订）》（2023年10月）规定图表题目、名称、说明文字使用小五宋体。官方[附件发布页](https://med.szu.edu.cn/ggwsxy/bksjy/tzgg/content_12192)提供原文。9磅题注按此采用；三级数字标题、正文10.5磅继续按用户已确认的报告配置。不要声称校级规范要求UnicodeMath或LaTeX，或把某学院要求当作全校规定。
+深圳大学《本科生毕业论文（设计）撰写规范及要求（修订）》（2023年10月）规定图表题目、名称、说明文字使用小五宋体。官方[附件发布页](https://med.szu.edu.cn/ggwsxy/bksjy/tzgg/content_12192)提供原文。图题及表注9磅按此采用；表题根据用户本次选定的三线表配置调整为10.5磅，详见[tables.md](tables.md)；三级数字标题、正文10.5磅继续按用户已确认的报告配置。不要声称校级规范要求UnicodeMath或LaTeX，或把某学院要求当作全校规定。
 
 表题在上居中、表注在下、Word UnicodeMath／WPS LaTeX、独立公式居中及按需右侧编号，是本技能的用户配置。图题仍在图下。
 
@@ -48,7 +48,7 @@ python scripts/report_tools.py equations work/draft.docx --plan work/unicode.jso
 ]}
 ```
 
-索引包含嵌套表中的段落，均以profile输出为准。`table_id`可以替代表索引。表题保持原文字，移动至真实数据表之前并以实际表宽居中；注释移至表后且左对齐，均小五9磅。图题用`kind:figure`，必须已紧随图片段落，仅格式化不移到图上。禁止将表注自动识别为表题；复杂浮动表、跨容器移动、超宽表和教师表阻塞待审。
+索引包含嵌套表中的段落，均以profile输出为准。`table_id`可以替代表索引。表题保持原文字，移动至真实数据表之前并以实际表宽居中，五号10.5磅、段前段后6磅；注释移至表后且左对齐，小五9磅，均不加粗。图题用`kind:figure`，仍小五9磅，必须已紧随图片段落，仅格式化不移到图上。禁止将表注自动识别为表题；复杂浮动表、跨容器移动、超宽表和教师表阻塞待审。
 
 ```powershell
 python scripts/report_tools.py format work/math.docx --caption-plan work/captions.json --manifest work/math-regions.json --manifest-out work/final-regions.json --output work/final.docx --json work/caption-result.json
@@ -59,8 +59,9 @@ python scripts/report_tools.py format work/math.docx --caption-plan work/caption
 
 ## 验收
 
-`audit`检查原生公式对象、转换结构、编号书签及引用、题注位置和9磅字体、模板保护和新增区域。保留线性源码与生成结构摘要，二者不同不等于数学语义已验证。
+`audit`检查原生公式对象、转换结构、编号书签及引用、题注位置和角色对应字号（表题10.5磅；图题及表注9磅）、模板保护和新增区域。保留线性源码与生成结构摘要，二者不同不等于数学语义已验证。
 
 `render --backend wps/word --roundtrip`分别导出PDF、200 DPI页图、实际OMath数量和编号域结果，保存重开副本并比较结构。`verify`对含公式的文档自动要求roundtrip；旧无公式对象记录或无重开记录不能算通过。渲染哈希覆盖公式清单和重开记录，重开文件也逐次核对SHA256。
 
 逐页检查上下标、分式、根号、求和、矩阵、多行对齐、括号、式号右对齐及引用正确；表题在表上且不与首行分离，表注在表下，图题随图。审查须包含`equation_semantics`、`equation_layout_and_numbers`；含题注则还需`table_captions_above`、`table_notes_below`。这四项按内容由verify列入review-template的required_checks，不能由自动检测勾选。校验通过不代表正文实验事实成立。
+

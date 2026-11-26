@@ -29,7 +29,7 @@ class WorkflowTests(unittest.TestCase):
         node(node(t.cell(1,0)._tc.get_or_add_tcPr(),'tcBorders'),'bottom',val='double',sz=8)
         format_table(t,'data')
         self.assertFalse(t._tbl.xpath('.//w:tblCellSpacing'))
-        self.assertFalse(t._tbl.xpath('.//w:tcBorders'))
+        self.assertEqual(len(t._tbl.xpath('.//w:tcBorders')),2)  # header rule only
         self.assertEqual(int(value(t._tbl.tblPr,'tblW','w')),sum(int(c.get(qn('w:w'))) for c in t._tbl.tblGrid))
         self.assertTrue(t.rows[1]._tr.xpath('./w:trPr/w:cantSplit'))
         self.assertFalse(t.rows[2]._tr.xpath('./w:trPr/w:cantSplit'))
@@ -121,13 +121,13 @@ class WorkflowTests(unittest.TestCase):
         format_table(t,'data')
         self.assertIsNone(t._tbl.tblPr.find(qn('w:tblStyle')))
         for edge in t._tbl.tblPr.find(qn('w:tblBorders')):
-            self.assertEqual((edge.get(qn('w:val')),edge.get(qn('w:sz')),edge.get(qn('w:color'))),('single','4','000000'))
-        self.assertEqual([value(r.cells[0]._tc.tcPr,'shd','fill') for r in t.rows],['FFFFFF','FFFFFF','F2F2F2','FFFFFF'])
+            self.assertEqual((edge.get(qn('w:val')),edge.get(qn('w:sz')),edge.get(qn('w:color'))),(('single','12','000000') if edge.tag in (qn('w:top'),qn('w:bottom')) else ('nil','0','000000')))
+        self.assertEqual([value(r.cells[0]._tc.tcPr,'shd','fill') for r in t.rows],['FFFFFF']*4)
         for val,size in [('dash',4),('double',4),('single',8)]:
             node(node(t._tbl.tblPr,'tblBorders'),'bottom',val=val,sz=size,color='000000')
             self.assertGreater(audit(d)['errors'],0)
-        format_table(t,'data');node(node(t.cell(1,0)._tc.tcPr,'tcBorders'),'bottom',val='nil')
-        self.assertIn('cell_border_override',{i['rule'] for i in audit(d)['issues']})
+        format_table(t,'data');node(node(t.cell(1,0)._tc.tcPr,'tcBorders'),'bottom',val='single',sz=6,color='000000')
+        self.assertIn('three_line_cell_border_override',{i['rule'] for i in audit(d)['issues']})
 
     def test_visual_gap_double_and_clipping_hints(self):
         im=Image.new('RGB',(600,800),'white');dr=ImageDraw.Draw(im)

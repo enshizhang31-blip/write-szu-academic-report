@@ -1,4 +1,4 @@
 interface:
   display_name: "深圳大学学术报告写作"
   short_description: "按正文逻辑构建三级数字标题，保护模板并核验报告排版"
-  default_prompt: "Use $write-szu-academic-report to prepare or revise a course report with the agreed three-level decimal headings (15/14/12 pt bold SimHei, flush left), editable equations, centered 9 pt captions above 0.5 pt tables, complete legacy-table inventory, and individually reviewed WPS/Word render findings; preserve original evidence and disclose unresolved image defects."
+  default_prompt: "Use $write-szu-academic-report to prepare or revise a course report with the agreed three-level decimal headings (15/14/12 pt bold SimHei, flush left), editable equations, centered 10.5 pt table captions above white academic three-line tables (1.5/0.75/1.5 pt), 10.5 pt nonbold table text with explicit per-column alignment, complete legacy-table inventory, and individually reviewed WPS/Word render findings; preserve original evidence and disclose unresolved image defects."

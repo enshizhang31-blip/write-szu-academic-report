@@ -6,7 +6,7 @@ from docx import Document
 from report_core import audit, digest, load_manifest, write_json, issue, issues_result, paragraphs
 from report_editors import render
 
-CHECKS=['closed_frames','continuous_table_grid','readable_figures','no_orphan_headings','figure_caption_pairs','whitespace_reviewed','thin_single_borders','no_body_layout_wrapper','clipping_overlap_reviewed']
+CHECKS=['closed_frames','table_rules_by_role','readable_figures','no_orphan_headings','figure_caption_pairs','whitespace_reviewed','three_line_and_box_borders','no_body_layout_wrapper','clipping_overlap_reviewed']
 
 def render_fingerprint(r):
     data={k:r.get(k) for k in ('source_sha256','backend','version','file_version','pdf_sha256','page_image_sha256','dpi','headings','risks','native_equations','equations','equation_fields','roundtrip')}
@@ -23,6 +23,7 @@ def verify(docx,manifest,out,primary='wps',compat='word',reuse=False,review_path
     from report_equations import inventory
     from report_elements import metadata
     native=inventory(Document(docx));elements=metadata(Document(docx))
+    has_data=any(t['kind']=='data' for t in __import__('report_quality').inventory(Document(docx))['tables'])
     required_checks=CHECKS+(['equation_semantics','equation_layout_and_numbers'] if native else [])+(['table_captions_above','table_notes_below'] if __import__('report_quality').inventory(Document(docx))['captions'] else [])
     for editor in editors:
         rd=out/editor
@@ -37,8 +38,16 @@ def verify(docx,manifest,out,primary='wps',compat='word',reuse=False,review_path
                 for risk in rendered.get('risks',[]):
                     if risk.get('evidence_image') and digest(rd/risk['evidence_image'])!=risk.get('evidence_sha256'):raise ValueError('Stale risk evidence image')
                 if rendered.get('roundtrip') and digest(rd/'roundtrip.docx')!=rendered['roundtrip'].get('sha256'):raise ValueError('Stale roundtrip document')
-            else:rendered=render(docx,rd,editor,soffice,dpi,roundtrip=True) if native else render(docx,rd,editor,soffice,dpi)
+            else:rendered=render(docx,rd,editor,soffice,dpi,roundtrip=True) if native or has_data else render(docx,rd,editor,soffice,dpi)
             local_issues=rendered_numbering_issues(rendered)
+            if has_data:
+                rt=rendered.get('roundtrip') or {}
+                saved=rd/'roundtrip.docx'
+                if not rt or not saved.is_file():issue(local_issues,'table_roundtrip_missing')
+                elif digest(saved)!=rt.get('sha256'):issue(local_issues,'table_roundtrip_stale')
+                else:
+                    from report_tables import audit_table_roundtrip
+                    local_issues.extend(audit_table_roundtrip(Document(docx),Document(saved)))
             if native:
                 rt=rendered.get('roundtrip') or {}
                 if len(rendered.get('equations',[]))!=len(native):issue(local_issues,'rendered_equation_count_mismatch')

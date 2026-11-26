@@ -1,6 +1,6 @@
 ---
 name: write-szu-academic-report
-description: Create, restructure, format, and audit Shenzhen University (SZU / 深圳大学 / 深大) academic and lab reports in DOCX. Use for Chinese report writing, three-level decimal headings, editable UnicodeMath / LaTeX equations, centered captions above thin-line tables, and WPS / Microsoft Word verification while preserving templates and experimental evidence.
+description: Create, restructure, format, and audit Shenzhen University (SZU / 深圳大学 / 深大) academic and lab reports in DOCX. Use for Chinese report writing, three-level decimal headings, editable UnicodeMath / LaTeX equations, centered captions above academic three-line tables, and WPS / Microsoft Word verification while preserving templates and experimental evidence.
 ---
 
 # 深圳大学学术与实验报告
@@ -43,8 +43,8 @@ description: Create, restructure, format, and audit Shenzhen University (SZU / �
 
 - 正文宋体中文、Times New Roman英文及数字，10.5磅／五号、黑色、首行缩进21磅。标题、图题、列表、数据表、代码不套用正文首行缩进。
 - 每段展示代码使用独立9磅代码框；调用`code_box.add_code_box`可插入文档或模板单元格。保留代码缩进，精选核心逻辑，紧随准确说明；不要只展示目录和启动命令而遗漏关键实现。
-- 普通数据表内外框统一为 **0.5磅黑色单实线**（OOXML sz=4），白色表头、白／F2F2F2交替正文行；清除冲突表格样式与单元格边框覆盖，不用加粗线宽掩盖断线。禁止截字的固定行高。原模板表单的保护规则继续有效。
-- 表题位于对应数据表正上方，按表格实际宽度居中并跟随首行；表下注释位于表下、左对齐。图题仍在图下居中。题注与表注为小五9磅，中文宋体、英文数字Times New Roman，不加粗；使用`图1说明`、`表1说明`，标签与编号间不插空格。使用专用样式和显式题注计划，不把“注：”当表题。复杂拼图改用可读的代表性视图或局部放大。
+- 普通数据表采用学术三线表：顶线、底线1.5磅，完整表头下栏目线0.75磅，均为黑色单实线；无左右边线、竖线及普通行间线。全表白底黑字、不加粗；表内中文宋体、英文数字Times New Roman，五号10.5磅，单倍行距、段前段后0、首行缩进0。表头、数字和短字段居中；说明文字列由显式计划指定左对齐，全部垂直居中。上下内边距3磅、左右5磅。表格居中且不超出版心，按比例调整列宽，不压小字体。复杂分组表仅允许显式计划批准的0.75磅辅助横线。 代码框、模板表单和页外框采用独立规则。详见[三线表规范与调用](references/tables.md)。
+- 表题在表格上方按实际表宽居中，五号10.5磅宋体／Times New Roman，不加粗，段前段后6磅，与表头及首条数据同页；表注在表下左对齐，小五9磅不加粗。图题维持图下居中、小五9磅。保留原表号及引用关系，标签与编号间无空格。
 - 公式必须是可编辑原生Office Math（OMML）。Word输入UnicodeMath，调用`equations --editor word`经独立Word实例的OMaths.Add/BuildUp生成；WPS输入LaTeX，调用`equations --editor wps`经Pandoc仅转换公式片段并插入原文档，随后在WPS实际检查。禁止用普通文本中的`^`、`_`或LaTeX源码冒充专业公式，也不用截图替代公式。工具缺失或转换不完整则明确阻塞，不静默降级。详见[公式与题注](references/equations-captions.md)。
 - 行内公式保留正文关系；独立公式居中，数学字体Cambria Math、基准10.5磅。只为需引用的独立公式添加右侧编号，原有编号须显式保留；使用SEQ编号、书签及REF交叉引用。禁止用布局表摆放公式，禁止固定行高截断分式、上下标和矩阵。逐式核对含义、符号、单位与正文定义。
 - 对照实验要求建立证据清单，区分原图、源代码、日志、实际运行截图、预测结果、人工复核。缺失证据不得用原图冒充结果，不编造截图、完成情况或指标。
@@ -52,7 +52,7 @@ description: Create, restructure, format, and audit Shenzhen University (SZU / �
 
 ## 工具流程与交付门槛
 
-统一入口：`python scripts/report_tools.py --help`。Python使用当前环境依赖加载器提供的解释器，勿硬编码他人的运行时路径。
+统一入口：`python scripts/report_tools.py --help`。Python使用当前环境依赖加载器提供的解释器，勿硬编码他人的运行时路径。三线表迁移使用`tables`，调用计划见[三线表规范](references/tables.md)；当前版本的实际验证范围见[三线表测试记录](references/table-testing.md)。
 
 1. `profile`检查版面；`prepare`建立模板工作副本和区域清单。全新报告可用`create_starter_report.py`。
 2. `outline`提取正文，人工／模型按正文逻辑重构提纲并填写每节问题、父级与证据。脚本只验证结构，不证明语义正确。

@@ -515,6 +515,9 @@ def set_borders(t, outer=True):
 
 
 def format_table(t, role):
+    if role == 'data':
+        from report_tables import format_data_table
+        return format_data_table(t)
     t.alignment = WD_TABLE_ALIGNMENT.CENTER
     t.style = None
     # WPS treats an explicit zero cell-spacing element as separate border mode.
@@ -543,7 +546,7 @@ def format_table(t, role):
             if border is not None: cp.remove(border)
             # One source of grid lines prevents duplicated strokes in WPS.
             # Use table-level borders; no redundant cell-level copies.
-            node(cp, 'shd', fill='F7F7F7' if role == 'code' else ('F2F2F2' if i > 0 and i % 2 == 0 else 'FFFFFF'))
+            node(cp, 'shd', fill='F7F7F7' if role == 'code' else 'FFFFFF')
             margins = node(cp, 'tcMar')
             for side in ('top','left','bottom','right'): node(margins, side, w=100, type='dxa')
             cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.CENTER
@@ -605,6 +608,9 @@ def format_document(source, output, manifest=None, outline_data=None, generated_
             apply_heading(p, level, num_id); continue
         tbls = ancestors(p._p, 'tbl')
         nearest = Table(tbls[0], doc) if tbls else None
+        if nearest is not None:
+            from report_quality import table_kind
+            if table_kind(nearest) == 'form': continue
         role = table_role(nearest) if nearest is not None else None
         if nearest is not None and manifest and table_id(nearest) in {r['id'] for r in manifest['tables'] if r['layout']}:
             role = 'frame'
@@ -645,6 +651,8 @@ def format_document(source, output, manifest=None, outline_data=None, generated_
                         cb = c._tc.get_or_add_tcPr().find(qn('w:tcBorders'))
                         if cb is not None: c._tc.tcPr.remove(cb)
             continue
+        from report_quality import table_kind
+        if table_kind(t) in ('form','review','frame'): continue
         format_table(t, table_role(t))
     if frame:
         if manifest and not manifest['allow_page_frame']:
@@ -685,6 +693,9 @@ def audit(doc, manifest=None, path=None):
         parent_tables = ancestors(p._p, 'tbl')
         t = Table(parent_tables[0], doc) if parent_tables else None
         role = table_role(t) if t is not None else 'body'
+        if t is not None:
+            from report_quality import table_kind
+            if table_kind(t) == 'form': continue
         if t is not None and table_id(t) in layout_tables: role = 'body'
         visual = bool(p._p.xpath('.//w:drawing | .//w:pict'))
         caption = p.style.name == 'SZUCaption'
@@ -753,7 +764,12 @@ def audit(doc, manifest=None, path=None):
         if reason:issue(items,'body_layout_table','warning',table=i,detail=reason)
         if table_id(t) in protected_tables: continue
         role = table_role(t)
+        from report_quality import table_kind
+        if table_kind(t) in ('form','review','frame'): continue
         if role == 'code': counts['code_boxes'] += 1
+        if role == 'data':
+            # All data tables, including protected legacy tables, are audited by audit_quality.
+            continue
         b = t._tbl.tblPr.find(qn('w:tblBorders'))
         for edge in ('top','left','bottom','right') + (() if role == 'code' else ('insideH','insideV')):
             if value(b,edge)!='single':issue(items,'table_border_missing',table=i,edge=edge)
@@ -767,8 +783,4 @@ def audit(doc, manifest=None, path=None):
                 cb = c._tc.get_or_add_tcPr().find(qn('w:tcBorders'))
                 if cb is not None and any(x.get(qn('w:val')) in ('nil','none') for x in cb): issue(items,'cell_border_override',table=i)
                 if cb is not None and any(x.get(qn('w:val'))!='single' or x.get(qn('w:sz'))!='4' or x.get(qn('w:color'))!='000000' for x in cb):issue(items,'cell_border_spec',table=i)
-                if role == 'data':
-                    fill = value(c._tc.tcPr,'shd','fill'); expected = 'F2F2F2' if ri > 0 and ri % 2 == 0 else 'FFFFFF'
-                    if fill != expected: issue(items,'table_fill',table=i)
-        if role=='data' and len(t.rows)>1 and t.rows[0]._tr.get_or_add_trPr().find(qn('w:tblHeader')) is None:issue(items,'table_repeat_header_missing',table=i)
     return issues_result(items, counts=counts, semantic_review='pending', visual_review='pending')

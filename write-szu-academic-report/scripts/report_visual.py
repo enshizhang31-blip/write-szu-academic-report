@@ -21,6 +21,14 @@ def line_risks(image,dpi=200):
         if long:vert.append((int(x),min(g[0] for g in long),max(g[-1] for g in long)))
     rows=_groups([x[0] for x in horiz]);cols=_groups([x[0] for x in vert]);risks=[]
     rcent=[g[len(g)//2] for g in rows];ccent=[g[len(g)//2] for g in cols]
+    # Academic rules have no vertical sides. Detect an internal gap between two
+    # substantial collinear segments without requiring a rectangular grid.
+    for y in rcent:
+        segments=[g for g in _groups(np.flatnonzero(a[max(0,y-1):min(h,y+2)].any(axis=0))) if len(g)>w*.15]
+        for left,right in zip(segments,segments[1:]):
+            gap=right[0]-left[-1]-1
+            if max(3,dpi*.015)<gap<dpi*.25 and right[-1]-left[0]>w*.45:
+                risks.append({'rule':'possible_three_line_rule_gap','bbox_px':[left[0],max(0,y-12),right[-1]+1,min(h,y+13)]})
     for pos,groups,axis in [(rcent,rows,'horizontal'),(ccent,cols,'vertical')]:
         for u,v in zip(pos,pos[1:]):
             if dpi*.008< v-u <dpi*.055:

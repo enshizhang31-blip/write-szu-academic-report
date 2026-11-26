@@ -72,14 +72,14 @@ class ElementTests(unittest.TestCase):
         self.assertEqual(len(updated['paragraphs']),len(m['paragraphs']))
         cap=next(p for p in d.paragraphs if p.text.startswith('表1'))
         self.assertIs(cap._p.getnext(),d.tables[0]._tbl)
-        self.assertEqual(effective_run(d,cap,cap.runs[0])['size'],'18')
+        self.assertEqual(effective_run(d,cap,cap.runs[0])['size'],'21')
         d.paragraphs[0].text='unauthorized'
         self.assertTrue(audit_protection(d,updated))
 
     def test_caption_below_wrong_size_and_note_position_detected(self):
         s,_=self.fixture();out=self.root/'caption.docx';captions(s,out,self.caption_plan(s),generated_all=True)
         d=Document(out);cap=next(p for p in d.paragraphs if p.text.startswith('表1'))
-        d.tables[0]._tbl.addnext(cap._p);set_font(cap.runs[0],10.5)
+        d.tables[0]._tbl.addnext(cap._p);set_font(cap.runs[0],12)
         rules={x['rule'] for x in audit_elements(d)}
         self.assertIn('table_caption_not_above',rules);self.assertIn('caption_font_size_or_bold',rules);self.assertIn('table_note_not_below',rules)
 

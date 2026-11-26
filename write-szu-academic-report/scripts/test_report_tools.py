@@ -102,7 +102,7 @@ class ReportTests(unittest.TestCase):
     def test_border_override_detected(self):
         d=Document();ensure_styles(d);t=d.add_table(rows=2,cols=2);format_table(t,'data')
         node(node(t.cell(0,0)._tc.get_or_add_tcPr(),'tcBorders'),'bottom',val='nil')
-        self.assertIn('cell_border_override',{i['rule'] for i in audit(d)['issues']})
+        self.assertIn('three_line_header_or_auxiliary_border',{i['rule'] for i in audit(d)['issues']})
     def test_rendered_numbering_catches_word_only_failure(self):
         render={'backend':'word','headings':[{'level':1,'label':'1','text':'方法','page':1},{'level':2,'label':'','text':'实现','page':1}]}
         self.assertTrue(rendered_numbering_issues(render))

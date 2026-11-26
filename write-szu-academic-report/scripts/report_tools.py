@@ -109,7 +109,7 @@ def validate_review(path, report, rendered):
     if sorted(review.get('pages_reviewed',[])) != list(range(1,rendered.get('pages',0)+1)):
         missing.append('visual_pages_incomplete')
     if not review.get('visual_pass') or not review.get('visual_notes'): missing.append('visual_review_pending')
-    required={'closed_frames','continuous_table_grid','readable_figures','no_orphan_headings','figure_caption_pairs','whitespace_reviewed'}
+    required={'closed_frames','table_rules_by_role','readable_figures','no_orphan_headings','figure_caption_pairs','whitespace_reviewed'}
     if not required.issubset(set(review.get('checks_passed',[]))): missing.append('visual_checklist_incomplete')
     return not missing,missing
 
@@ -163,7 +163,7 @@ def parser():
     q.add_argument('--page-frame',action='store_true',help='Allow section page borders on the working copy')
     q.add_argument('--upgrade-compatibility',action='store_true',help='Explicitly upgrade legacy mode in a COPY; requires visual recheck')
     q=sub.add_parser('doctor');q.add_argument('--json',type=Path);q.add_argument('--probe',action='store_true');q.add_argument('--output-dir',type=Path);q.add_argument('--pandoc',type=Path)
-    for name in ('equations','captions','headings'):
+    for name in ('equations','captions','headings','tables'):
         q=sub.add_parser(name,help='Apply explicit hash-bound edits to a new copy')
         q.add_argument('docx',type=Path);q.add_argument('--output',type=Path,required=True);q.add_argument('--plan',type=Path,required=True)
         q.add_argument('--manifest',type=Path);q.add_argument('--manifest-out',type=Path);q.add_argument('--generated-all',action='store_true');q.add_argument('--json',type=Path)
@@ -186,6 +186,9 @@ def main(argv=None):
         elif command=='headings':
             from report_headings import headings
             result=headings(args.docx,args.output,load_manifest(args.plan),manifest,args.manifest_out,args.generated_all)
+        elif command=='tables':
+            from report_tables import migrate_tables
+            result=migrate_tables(args.docx,args.output,load_manifest(args.plan),manifest,args.manifest_out,args.generated_all)
         elif command=='captions':
             from report_elements import captions
             result=captions(args.docx,args.output,load_manifest(args.plan),manifest,args.manifest_out,args.generated_all)

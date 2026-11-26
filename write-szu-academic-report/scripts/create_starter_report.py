@@ -19,6 +19,20 @@ def build(output):
     for title,body in sections:
         p=doc.add_paragraph(title);apply_heading(p,1,nid)
         p=doc.add_paragraph(style='SZUBody');set_font(p.add_run(body),10.5,latin='Times New Roman')
+        if title=='实验结果与分析':
+            from report_tables import format_data_table
+            from report_elements import ensure_element_styles,format_caption,stable_id,metadata,put_metadata
+            from report_core import node,table_id
+            from uuid import uuid4
+            ensure_element_styles(doc)
+            cap=doc.add_paragraph('表1待填写的结果表');format_caption(cap,'table')
+            t=doc.add_table(rows=2,cols=2)
+            for row,values in zip(t.rows,[['指标（请注明单位）','实际结果与说明'],['待填写','待填写；不得编造结果']]):
+                for cell,text in zip(row.cells,values):cell.text=text
+            format_data_table(t,{'column_alignments':['center','left']})
+            node(t._tbl.tblPr,'tblCaption',val='SZU_T_'+uuid4().hex)
+            meta=metadata(doc);meta['captions'].append({'paragraph_id':stable_id(cap),'kind':'table','text':cap.text,
+                'table_id':table_id(t),'left':0,'right':0,'notes':[]});put_metadata(doc,meta)
     doc.core_properties.author='';doc.core_properties.last_modified_by='';doc.core_properties.comments=''
     Path(output).parent.mkdir(parents=True,exist_ok=True);doc.save(output)
 if __name__=='__main__':

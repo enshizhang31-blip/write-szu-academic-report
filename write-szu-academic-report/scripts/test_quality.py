@@ -14,9 +14,9 @@ class QualityTests(unittest.TestCase):
     def tearDown(self): self.temp.cleanup()
     def fixture(self,cap=True):
         d=Document();ensure_styles(d);t=d.add_table(rows=3,cols=2);format_table(t,'data')
-        t.cell(0,0).text='指标';t.cell(1,0).text='结果'
+        t.cell(0,0).text='指标';t.cell(1,0).text='结果';format_table(t,'data')
         if cap:
-            p=d.add_paragraph('表1指标比较',style='SZUCaption');p.runs[0].font.size=Pt(10.5)
+            p=d.add_paragraph('表1指标比较',style='SZUCaption');p.runs[0].font.size=Pt(12)
         d.add_paragraph('见表1可知结果。');d.add_paragraph('表1显示了结果，以下逐项分析。')
         return d
     def test_unmanaged_caption_and_missing_table(self):

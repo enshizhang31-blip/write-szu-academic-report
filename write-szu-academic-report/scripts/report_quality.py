@@ -21,7 +21,7 @@ def table_kind(t):
     text = ''.join(t._tbl.xpath('.//w:t/text()'))
     if re.search('指导教师|成绩评定|教师签字', text): return 'form'
     # A single-column narrative table is not automatically a data table.
-    if len(t.columns) == 1: return 'review'
+    if len(t.columns) == 1 and not (value(t._tbl.tblPr,'tblDescription') or '').startswith('SZU_THREE_LINE:'): return 'review'
     return 'data'
 
 def inventory(doc):
@@ -51,13 +51,8 @@ def audit_quality(doc):
         n=len(t['caption_paragraphs'])
         if n!=1: add('data_table_caption_missing' if n==0 else 'data_table_caption_ambiguous',table=t['table_index'])
         actual=tables(doc)[t['table_index']]
-        borders=actual._tbl.tblPr.find(qn('w:tblBorders'))
-        for edge in ('top','left','bottom','right','insideH','insideV'):
-            if (value(borders,edge),value(borders,edge,'sz'),value(borders,edge,'color'))!=('single','4','000000'):
-                add('discovered_data_border_spec',table=t['table_index'],edge=edge)
-        for el in actual._tbl.xpath('./w:tr/w:tblPrEx/w:tblBorders/* | ./w:tr/w:tc/w:tcPr/w:tcBorders/*'):
-            if (el.get(qn('w:val')),el.get(qn('w:sz')),el.get(qn('w:color')))!=('single','4','000000'):
-                add('discovered_border_override',table=t['table_index'])
+        from report_tables import audit_data_table
+        issues.extend(audit_data_table(doc,actual,t['table_index']))
     for c in data['captions']:
         p=ps[c['paragraph_index']]; loc={'paragraph':c['paragraph_index']}
         if c['kind']=='table' and c['position']!='above': add('discovered_table_caption_not_above',**loc)
@@ -65,7 +60,7 @@ def audit_quality(doc):
         for r in p.runs:
             if not r.text.strip():continue
             f=effective_run(doc,p,r)
-            if f.get('size')!='18' or f.get('bold') in ('1','true'): add('discovered_caption_font_size_or_bold',**loc);break
+            if f.get('size')!=('21' if c['kind']=='table' else '18') or f.get('bold') in ('1','true'): add('discovered_caption_font_size_or_bold',**loc);break
             if re.search('[\u3400-\u9fff]',r.text) and f.get('eastAsia') not in ('SimSun','宋体'):add('discovered_caption_chinese_font',**loc)
             if re.search('[A-Za-z0-9]',r.text) and (f.get('ascii')!='Times New Roman' or f.get('hAnsi')!='Times New Roman'):add('discovered_caption_latin_font',**loc)
         if effective_p(p,'jc')!='center':add('discovered_caption_not_centered',**loc)

@@ -112,7 +112,7 @@ status为complete、incomplete或not_applicable。kind为source、log、raw_imag
 python scripts/report_tools.py verify work/formatted.docx --manifest work/regions.json --output-dir work/render-v1 --primary-editor wps --compat-editor word --reuse-render --json work/verify.json
 ```
 
-verify在软件可用且无结构错误、审查未完成时返回3并生成`review-template.json`；缺软件返回2，结构错误返回1。审查后填写全局reviewer、semantic_pass、semantic_notes，以及editors.wps与editors.word下各自的pages_reviewed、visual_pass、visual_notes、checks_passed。checks_passed须包含closed_frames、continuous_table_grid、readable_figures、no_orphan_headings、figure_caption_pairs、whitespace_reviewed、thin_single_borders、no_body_layout_wrapper、clipping_overlap_reviewed。语义说明应包含具体章节关系；保护原文和新内容的编号重启、导航、换行缩进与正文完整均要确认。自动检测不能代填通过。
+verify在软件可用且无结构错误、审查未完成时返回3并生成`review-template.json`；缺软件返回2，结构错误返回1。审查后填写全局reviewer、semantic_pass、semantic_notes，以及editors.wps与editors.word下各自的pages_reviewed、visual_pass、visual_notes、checks_passed。checks_passed须包含closed_frames、table_rules_by_role、readable_figures、no_orphan_headings、figure_caption_pairs、whitespace_reviewed、three_line_and_box_borders、no_body_layout_wrapper、clipping_overlap_reviewed。语义说明应包含具体章节关系；保护原文和新内容的编号重启、导航、换行缩进与正文完整均要确认。自动检测不能代填通过。
 
 ```powershell
 python scripts/report_tools.py verify work/formatted.docx --manifest work/regions.json --output-dir work/render-v1 --reuse-render --review work/render-v1/review-template.json --json work/verify-final.json
@@ -125,3 +125,5 @@ review绑定DOCX及各软件版本、PDF、页图、编号和风险记录的rend
 退出码：0为当前命令完成（仅verify且delivery_ready=true代表完整验收）；1为结构错误；2为依赖、输入或运行阻塞；3为人工审查未完成。普通audit输出的semantic_review与visual_review保持pending，不代表最终交付合格。
 
 兼容入口`audit_docx.py`转发到audit；`audit_template_preservation.py template.docx report.docx --manifest regions.json`使用区域基线，不再采用整表文字相等。`prepare_template_black.py`仅在用户明确要求改色时使用，不加入默认流程。
+
+三线表的生成、迁移与审计采用[三线表规范与调用](tables.md)；旧全框数据表需要显式迁移，代码框及表单保持原规则。

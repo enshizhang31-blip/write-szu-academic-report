@@ -41,7 +41,7 @@ def ensure_element_styles(doc):
         if name in doc.styles:continue  # never rewrite a template-owned style
         st=doc.styles.add_style(name,WD_STYLE_TYPE.PARAGRAPH)
         st.base_style=None
-        set_font(st,10.5 if name=='SZUEquation' else 9,latin='Times New Roman')
+        set_font(st,10.5 if name in ('SZUEquation','SZUTableCaption') else 9,latin='Times New Roman')
         pf=st.paragraph_format
         pf.first_line_indent=Pt(0);pf.left_indent=Pt(0);pf.right_indent=Pt(0)
         pf.line_spacing=1.0;pf.space_before=Pt(3 if name=='SZUEquation' else 0);pf.space_after=Pt(3)
@@ -147,9 +147,9 @@ def format_caption(p,role,left=0,right=0):
     pf=p.paragraph_format
     pf.keep_with_next=role=='table';pf.keep_together=True
     pf.alignment=WD_ALIGN_PARAGRAPH.LEFT if role=='note' else WD_ALIGN_PARAGRAPH.CENTER
-    pf.space_before=Pt(3 if role=='table' else 0);pf.space_after=Pt(3)
+    pf.space_before=Pt(6 if role=='table' else 0);pf.space_after=Pt(6 if role=='table' else 3)
     pf.line_spacing=1.0
-    for r in p.runs:set_font(r,9,latin='Times New Roman')
+    for r in p.runs:set_font(r,10.5 if role=='table' else 9,latin='Times New Roman')
 
 def captions(source,output,plan,manifest=None,manifest_out=None,generated_all=False):
     d,m,meta=begin(source,output,plan,manifest,manifest_out,generated_all)
@@ -264,7 +264,7 @@ def audit_elements(doc):
             if int(effective_p(target,'ind','firstLine') or 0)!=0:issue(result,'caption_first_line_indent',id=pid(target._p))
             for r in target.runs:
                 props=effective_run(doc,target,r)
-                if r.text.strip() and (props.get('size')!='18' or props.get('bold') in ('1','true')):issue(result,'caption_font_size_or_bold',id=pid(target._p))
+                if r.text.strip() and (props.get('size')!=('21' if target.style.name=='SZUTableCaption' else '18') or props.get('bold') in ('1','true')):issue(result,'caption_font_size_or_bold',id=pid(target._p))
                 if re.search('[\u3400-\u9fff]',r.text) and props.get('eastAsia') not in ('SimSun','宋体'):issue(result,'caption_chinese_font',id=pid(target._p))
                 if re.search('[A-Za-z0-9]',r.text) and (props.get('ascii')!='Times New Roman' or props.get('hAnsi')!='Times New Roman'):issue(result,'caption_latin_font',id=pid(target._p))
     from report_equations import audit_equations
