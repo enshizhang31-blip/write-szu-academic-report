@@ -187,7 +187,7 @@ def format_data_table(t, options=None):
     return cfg
 
 
-def audit_data_table(doc, t, index):
+def audit_data_table(doc, t, index, native_single=False):
     issues = []
     def add(rule, **kw): issue(issues, rule, table=index, **kw)
     try: cfg = validated_config(t)
@@ -234,7 +234,12 @@ def audit_data_table(doc, t, index):
         if cell.vertical_alignment != WD_CELL_VERTICAL_ALIGNMENT.CENTER: add('table_vertical_alignment',row=ri,column=ci)
         for p in cell.paragraphs:
             if table_p(doc,p,'jc') != expected: add('table_text_alignment', row=ri, column=ci)
-            if table_p(doc,p,'spacing','line') != '240' or table_p(doc,p,'spacing','lineRule') != 'auto': add('table_line_spacing',row=ri)
+            line=table_p(doc,p,'spacing','line')
+            rule=table_p(doc,p,'spacing','lineRule')
+            # Accept omitted defaults only on an actual Word roundtrip with single spacing
+            # confirmed across the whole native table. Never ignore conflicting XML.
+            if (line,rule)!=('240','auto') and not (native_single and line in (None,'240') and rule in (None,'auto')):
+                add('table_line_spacing',row=ri)
             if any(table_p(doc,p,'spacing',k) not in (None,'0') for k in ('before','after')) or any(table_p(doc,p,'ind',k) not in (None,'0') for k in ('left','right','firstLine','leftChars','rightChars','firstLineChars','hanging','hangingChars')):
                 add('table_paragraph_spacing_or_indent',row=ri)
             for r in (Run(el,p) for el in p._p.xpath('.//w:r')):
@@ -295,7 +300,7 @@ def migrate_tables(source, output, plan, manifest=None, manifest_out=None, gener
     return finish(d,source,output,m,manifest_out,changed,'authorized_three_line_tables',details)
 
 
-def audit_table_roundtrip(original, saved):
+def audit_table_roundtrip(original, saved, word_spacing=None):
     """Check actual saved table content, configuration and effective formatting."""
     from report_quality import table_kind
     before=tables(original);after=tables(saved);issues=[]
@@ -310,5 +315,9 @@ def audit_table_roundtrip(original, saved):
         if text_a!=text_b:
             issue(issues,'roundtrip_table_text_changed',table=i)
         if config(a)!=config(b):issue(issues,'roundtrip_table_configuration_changed',table=i)
-        issues.extend(audit_data_table(saved,b,i))
+        native=False
+        if word_spacing and len(word_spacing)==len(after) and not any(t._tbl.xpath('ancestor::w:tbl') for t in after):
+            item=word_spacing[i]
+            native=item.get('rule')==0 and item.get('rows')==len(b.rows)
+        issues.extend(audit_data_table(saved,b,i,native))
     return issues

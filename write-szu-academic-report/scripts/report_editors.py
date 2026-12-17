@@ -109,6 +109,13 @@ try {
     $doc.Repaginate()
     $result.roundtrip=@{headings=@(HeadingData $doc);equations=@(MathData $doc);equation_fields=@(EquationFields $doc);pages=$doc.ComputeStatistics(2);saved_copy=$RoundTrip}
   }
+  if($RoundTrip -and $ProgId -eq 'Word.Application') {
+    $spacing=@()
+    foreach($t in $doc.Tables) {
+      $spacing+=@{rule=[int]$t.Range.ParagraphFormat.LineSpacingRule;rows=[int]$t.Rows.Count}
+    }
+    $result.roundtrip['table_spacing']=@($spacing)
+  }
   $result | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $Metadata -Encoding UTF8
 } finally {
   $mode=0

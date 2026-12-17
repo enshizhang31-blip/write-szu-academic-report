@@ -1,6 +1,6 @@
 ---
 name: write-szu-academic-report
-description: Create, restructure, format, and audit Shenzhen University (SZU / 深圳大学 / 深大) academic and lab reports in DOCX. Use for Chinese report writing, three-level decimal headings, editable UnicodeMath / LaTeX equations, centered captions above academic three-line tables, and WPS / Microsoft Word verification while preserving templates and experimental evidence.
+description: Create, restructure, format, and audit Shenzhen University (SZU / 深圳大学 / 深大) academic and lab reports in DOCX. Use for Chinese report writing, three-level decimal headings, editable UnicodeMath / LaTeX equations, centered captions above academic three-line tables, independent WPS / Microsoft Word layout profiles, and native rendering comparisons while preserving templates and experimental evidence.
 ---
 
 # 深圳大学学术与实验报告
@@ -58,11 +58,14 @@ description: Create, restructure, format, and audit Shenzhen University (SZU / �
 2. `outline`提取正文，人工／模型按正文逻辑重构提纲并填写每节问题、父级与证据。脚本只验证结构，不证明语义正确。
 3. 在允许区域写作，使用`format`应用明确的标题级别和格式；`audit`核对模板保护、框内新增内容、编号与格式，可附源码及证据清单。
    调用`profile`提取当前哈希和段落标识，再用`equations`和`format --caption-plan`（或`captions`）应用显式计划。受保护目标需逐项授权并生成新保护清单，保留变更前后记录，不删除保护项。移动后重新提取索引。
+   排版前按[Word 与 WPS 独立排版规则](references/editor-layout.md)选择目标软件。对已授权的正文、标题、图题与三线表使用 layout --editor word 或 layout --editor wps。对比时从同一稿件分别制作副本，保留各自的保护清单。Word 保留网格，WPS 将标准正文行距显式写入并关闭段落网格对齐。审查未处理项，不改固定栏目。
 4. `doctor --probe`在安全独立空白实例中实测导出。`render --backend wps`与`--backend word`分别产生PDF、默认200 DPI页图、实际编号、版本和哈希。自动化只打开临时副本，不改用户全局显示设置，不关闭已有文档，不批量终止软件；无法确认独立实例则停止并报告阻塞。捆绑LibreOffice只算该后端的检查，不能替代WPS或Word。
 5. 结构检查识别布局表格、线宽、边框覆盖、固定行高、编号及图题风险；图像诊断生成疑似断线、重复边框、裁切、留白等提示和证据图。重叠、外框闭合、图片可读性及所有提示仍须逐页人工／模型审查，不自动填写视觉通过。
    所有真实数据表与现有题注均需检查，不能因缺少工具元数据或属于原文而跳过。每个渲染风险须逐项记录处理结论；同一类别在不同页出现不能一次勾选全部通过。修复后重新渲染，旧记录失效。
 6. `verify --primary-editor wps --compat-editor word`分别检查两款软件。审查记录绑定当前DOCX、软件版本、PDF、页图与渲染记录哈希，修改后失效。任何必需软件缺少实际检查，禁止宣称双软件验收通过。
    含公式时还必须保存重开临时副本，核对原生公式数量、结构、编号和引用；逐页检查分式、上下标、根式、矩阵、多行公式以及表题在表上同页、表注在表下。自动结构检查不能代填公式语义或视觉通过。
+
+   若比较两份适配稿，分别用对应软件执行 verify，随后用 compare 核对字体、编号、表格及图题分页，按内容配对展示差异。两个副本各在目标软件渲染不能算同一文件通过两款软件验收。主软件决定默认交付的 PDF。
 
 页外框独立于正文布局，封面不加框；跨节文档须逐节确认边框适用范围。编辑网格辅助线不打印，正常数据表的辅助网格不算错误，但不能仅用PDF证明正文布局表格已移除，必须同时检查DOCX结构。参见[微软说明](https://support.microsoft.com/en-au/word/show-or-hide-gridlines-for-all-tables-in-a-document)。旧兼容模式只允许显式 `prepare --upgrade-compatibility` 在副本上升级并记录变更，升级后必须重新检查，不能静默改变受保护版面。
 

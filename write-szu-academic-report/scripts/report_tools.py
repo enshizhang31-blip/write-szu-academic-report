@@ -154,7 +154,7 @@ def parser():
             if name == 'render': q.add_argument('--roundtrip',action='store_true',help='Save/reopen an isolated copy and compare displayed numbering')
         if name == 'verify':
             q.add_argument('--primary-editor',choices=['wps','word','libreoffice'],default='wps')
-            q.add_argument('--compat-editor',choices=['word','wps','none'],default='word')
+            q.add_argument('--compat-editor',choices=['word','wps','none'],default=None)
             q.add_argument('--review',type=Path);q.add_argument('--reuse-render',action='store_true',help='Reuse render only if source and rendered file hashes match')
     q=sub.add_parser('prepare');q.add_argument('template',type=Path);q.add_argument('--output',type=Path,required=True);q.add_argument('--manifest',type=Path,required=True)
     q.add_argument('--layout-table',type=int,action='append',default=[],help='Zero-based table index; explicitly allow filling and layout changes')
@@ -163,13 +163,18 @@ def parser():
     q.add_argument('--page-frame',action='store_true',help='Allow section page borders on the working copy')
     q.add_argument('--upgrade-compatibility',action='store_true',help='Explicitly upgrade legacy mode in a COPY; requires visual recheck')
     q=sub.add_parser('doctor');q.add_argument('--json',type=Path);q.add_argument('--probe',action='store_true');q.add_argument('--output-dir',type=Path);q.add_argument('--pandoc',type=Path)
-    for name in ('equations','captions','headings','tables'):
+    for name in ('equations','captions','headings','tables','layout'):
         q=sub.add_parser(name,help='Apply explicit hash-bound edits to a new copy')
         q.add_argument('docx',type=Path);q.add_argument('--output',type=Path,required=True);q.add_argument('--plan',type=Path,required=True)
         q.add_argument('--manifest',type=Path);q.add_argument('--manifest-out',type=Path);q.add_argument('--generated-all',action='store_true');q.add_argument('--json',type=Path)
+        if name=='layout':q.add_argument('--editor',choices=['wps','word'],required=True)
         if name=='equations':
             q.add_argument('--editor',choices=['wps','word'],default='wps',help='wps: LaTeX via Pandoc; word: UnicodeMath via isolated Word OMaths.BuildUp')
             q.add_argument('--pandoc',type=Path,help='Explicit Pandoc executable; only formula snippets are converted')
+    q=sub.add_parser('compare',help='Compare Word and WPS native render directories for the same report')
+    q.add_argument('docx',type=Path)
+    for key in ('word','wps','json'):q.add_argument('--'+key,required=True,type=Path)
+    q.add_argument('--primary-editor',choices=['wps','word'],default='wps')
     q=sub.add_parser('reflow');q.add_argument('docx',type=Path);q.add_argument('--manifest',type=Path,required=True);q.add_argument('--output',type=Path,required=True);q.add_argument('--manifest-out',type=Path,required=True);q.add_argument('--layout-table',type=int,action='append',required=True);q.add_argument('--json',type=Path)
     return p
 
@@ -178,11 +183,23 @@ def main(argv=None):
     args=parser().parse_args(argv)
     try:
         code=0; command=args.command
+        if command in ('layout','compare') and args.json:
+            payload=args.json.resolve()
+            reserved=[v.resolve() for k,v in vars(args).items() if k!='json' and isinstance(v,Path)]
+            if payload in reserved or payload.suffix.lower()!='.json' or (command=='compare' and any(p in payload.parents for p in (args.word.resolve(),args.wps.resolve()))):
+                args.json=None
+                raise ValueError('Select a separate JSON output outside the render directories')
         manifest=load_manifest(getattr(args,'manifest',None)) if command != 'prepare' else None
         if command == 'doctor': result=doctor(args.probe,args.output_dir,args.pandoc);code=2 if args.probe and any(e['automation']!='export_verified' or e.get('equation_conversion')!='verified' for e in result['editors']) else 0
         elif command=='equations':
             from report_equations import equations
             result=equations(args.docx,args.output,load_manifest(args.plan),args.editor,manifest,args.manifest_out,args.generated_all,args.pandoc)
+        elif command=='layout':
+            from report_layout import adapt
+            result=adapt(args.docx,args.output,load_manifest(args.plan),args.editor,manifest,args.manifest_out,args.generated_all)
+        elif command=='compare':
+            from report_layout import compare
+            result=compare(args.docx,args.word,args.wps,args.primary_editor)
         elif command=='headings':
             from report_headings import headings
             result=headings(args.docx,args.output,load_manifest(args.plan),manifest,args.manifest_out,args.generated_all)
@@ -218,7 +235,7 @@ def main(argv=None):
         elif command == 'render': result=render(args.docx,args.output_dir,args.backend,args.soffice,args.dpi,args.roundtrip)
         elif command == 'verify':
             primary=args.primary_editor if args.backend=='auto' else args.backend
-            result,code=verify(args.docx,manifest,args.output_dir,primary,args.compat_editor,args.reuse_render,args.review,args.dpi,args.soffice,args.evidence,args.source_dir)
+            result,code=verify(args.docx,manifest,args.output_dir,primary,args.compat_editor or ('wps' if primary=='word' else 'word'),args.reuse_render,args.review,args.dpi,args.soffice,args.evidence,args.source_dir)
         else:
             result=audit(Document(args.docx),manifest,args.docx)
             issues=result['issues']+evidence_audit(args.evidence)+source_check(args.docx,args.source_dir)

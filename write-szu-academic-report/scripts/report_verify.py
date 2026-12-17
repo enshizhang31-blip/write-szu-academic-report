@@ -47,7 +47,7 @@ def verify(docx,manifest,out,primary='wps',compat='word',reuse=False,review_path
                 elif digest(saved)!=rt.get('sha256'):issue(local_issues,'table_roundtrip_stale')
                 else:
                     from report_tables import audit_table_roundtrip
-                    local_issues.extend(audit_table_roundtrip(Document(docx),Document(saved)))
+                    local_issues.extend(audit_table_roundtrip(Document(docx),Document(saved),rt.get('table_spacing') if editor=='word' else None))
             if native:
                 rt=rendered.get('roundtrip') or {}
                 if len(rendered.get('equations',[]))!=len(native):issue(local_issues,'rendered_equation_count_mismatch')

@@ -4,6 +4,8 @@
 
 公式另需Word COM（UnicodeMath）或Pandoc可执行文件（LaTeX片段转OMML，可传`--pandoc`或环境变量`SZU_PANDOC`）。`doctor --pandoc <exe> --probe`实际测试转换及保存重开。`equations`、`captions`、`format --caption-plan`的计划结构和调用示例见[公式与题注](equations-captions.md)。先做标题重组，再处理原生公式和表上居中题注；每步输出新副本，保护清单随授权变更生成新版本。
 
+使用 layout 和 compare 按软件生成独立副本、核对实际页码及表格分页。参数、保护范围、示例与审查方法见[双软件排版](editor-layout.md)。
+
 ## 检查和准备
 
 ```powershell

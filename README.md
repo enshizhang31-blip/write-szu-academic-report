@@ -1,17 +1,15 @@
 # write-szu-academic-report
 
-深圳大学中文学术与实验报告技能，默认 WPS 为主、Microsoft Word 兼容。
+生成、重构和检查深圳大学中文实验报告。默认优先使用 WPS，也可指定 Microsoft Word。课程或学院另有要求时，以指定模板为准。
 
 ## 功能
 
-- 根据正文逻辑生成、补全和重构报告，保护模板原文与实验事实。
-- 使用三级数字标题（1、1.1、1.1.1）、真实多级编号和标题导航。
-- 生成学术三线表：顶底线1.5磅、表头线0.75磅，白底黑字、五号字；表头与数值居中，长说明列左对齐，表题上方居中。
-- 将 Word UnicodeMath／WPS LaTeX 输入转换为可编辑原生公式，支持公式编号与引用。
-- 保留独立代码框、图片和教师表单，受控转换正文布局表格。
-- 导出 Word／PDF，进行结构审计、WPS／Word实际渲染与逐页检查。
-
-默认格式是课程报告配置；有学院或课程模板时以明确要求为准。
+- 按正文逻辑组织三级数字标题（1、1.1、1.1.1），使用原生编号与标题导航。
+- 保护模板原文、封面、教师栏、图片和实验事实，保留代码框。
+- 将数据表排成学术三线表，顶底线 1.5 磅、表头线 0.75 磅。表题上方居中，五号表文，表头与数值居中，长说明左对齐。
+- 将 Word 的 UnicodeMath 或 WPS 的 LaTeX 输入转换成可编辑的 Office 公式，支持编号与引用。
+- 从同一稿件生成两份 DOCX。Word 保留原行网格设置，WPS 对标准正文显式设置 1.25 倍行距并关闭段落网格对齐。
+- 分别用目标软件导出 PDF 和页图，比较字体、标题编号、图表页码及短表跨页风险，供逐页复核。
 
 ## 安装
 
@@ -21,22 +19,24 @@ npx skills add enshizhang31-blip/write-szu-academic-report --skill write-szu-aca
 
 ## 使用
 
-安装后向支持技能的助手提供报告及实验材料，例如：
+将报告和实验材料交给支持技能的助手，输入以下请求。
 
 ```text
-$write-szu-academic-report 请修改这份报告：按正文逻辑组织三级标题，将数据表改为三线表，保留原文与图片，使用WPS并检查Word，交付DOCX和PDF。
+$write-szu-academic-report 请保留原文和图片，将数据表改为三线表。分别为 Word 和 WPS 排版，用各自软件导出 DOCX 和 PDF，按相同内容对比重点页面。
 ```
 
-直接运行工具时，在仓库根目录执行：
+直接运行工具时，在仓库根目录执行以下命令。
 
 ```sh
 python -m pip install -r requirements.txt
 python write-szu-academic-report/scripts/report_tools.py --help
 python write-szu-academic-report/scripts/report_tools.py tables --help
+python write-szu-academic-report/scripts/report_tools.py layout --help
+python write-szu-academic-report/scripts/report_tools.py compare --help
 ```
 
-三线表迁移需工作副本、保护清单和显式计划，具体参数见[三线表用法](write-szu-academic-report/references/tables.md)。
+先用 `prepare` 和 `profile` 获取工作副本、保护清单及索引。按[三线表用法](write-szu-academic-report/references/tables.md)处理数据表，再按[双软件排版示例](write-szu-academic-report/references/editor-layout.md)分别运行 `layout`、`verify` 和 `compare`。
 
-环境：Python 3.10+；PDF页图需要Poppler。WPS／Word实机检查需要Windows及对应软件的COM自动化；LaTeX公式转换另需Pandoc。缺少目标软件或逐页审查时，不会视为完整验收通过。
+需要 Python 3.10+。生成页图需要 Poppler，LaTeX 转换需要 Pandoc。原生渲染需要 Windows 和对应软件的 COM 自动化能力。自动检查仅提示风险，仍需逐页复核。
 
-[格式规范](write-szu-academic-report/references/format-standard.md) · [工具说明](write-szu-academic-report/references/tools.md) · [测试结果](TESTING.md) · [skills.sh](https://skills.sh/enshizhang31-blip/write-szu-academic-report/write-szu-academic-report) · [MIT许可](LICENSE)
+[格式规范](write-szu-academic-report/references/format-standard.md) · [工具说明](write-szu-academic-report/references/tools.md) · [测试结果](TESTING.md) · [skills.sh](https://skills.sh/enshizhang31-blip/write-szu-academic-report/write-szu-academic-report) · [MIT 许可](LICENSE)
