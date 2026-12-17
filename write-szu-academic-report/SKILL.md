@@ -1,6 +1,6 @@
 ---
 name: write-szu-academic-report
-description: Create, restructure, format, and audit Shenzhen University (SZU / 深圳大学 / 深大) academic and lab reports in DOCX. Use for Chinese report writing, three-level decimal headings, editable UnicodeMath / LaTeX equations, centered captions above academic three-line tables, independent WPS / Microsoft Word layout profiles, and native rendering comparisons while preserving templates and experimental evidence.
+description: Create, restructure, format, and audit Shenzhen University (SZU / 深圳大学 / 深大) academic and lab reports in DOCX. Use for rubric-based writing, academic language revision, simulated instructor review, charts from data, generating Chinese report prompts from assignment requirements and grading rubrics, Chinese report writing, three-level decimal headings, editable UnicodeMath / LaTeX equations, centered captions above academic three-line tables, independent WPS / Microsoft Word layout profiles, and native rendering comparisons while preserving templates and experimental evidence.
 ---
 
 # 深圳大学学术与实验报告
@@ -9,7 +9,17 @@ description: Create, restructure, format, and audit Shenzhen University (SZU / �
 
 默认采用用户约定的课程实验报告配置，不等同于学校毕业论文统一规范。对比毕业论文规范时注明适用文种和来源；未获明确要求，不改变已选定标题方案或强加摘要、致谢等组成部分。处理既有报告时同时读取[既有报告质量检查](references/report-quality.md)。
 
-首次处理报告时询问主要编辑软件；同一任务已经回答则沿用，不重复询问。当前默认为 **WPS 为主、Word 兼容**；实际安装版本与导出能力用 `doctor` 探测。注册存在不等于渲染可用。
+需要排版或渲染时首次询问主要编辑软件；同一任务已经回答则沿用，不重复询问。当前默认为 **WPS 为主、Word 兼容**；实际安装版本与导出能力用 `doctor` 探测。注册存在不等于渲染可用。
+
+## 先把报告要求转成写作提示词
+
+新写、实质性修订、对照评分表审查或单独生成提示词时，先读[要求与提示词](references/report-prompt.md)。从任务书、评分表和用户要求提取原文位置、任务、明确分值、章节问题、可用证据、缺口及完成标准。区分硬性要求与建议，按主题合并相关任务。没有任务书时依据用户请求和现有材料，不臆造评分项。纯排版、转换和导出跳过此步。
+
+由助手整理计划。要求复杂或用户需要可复用提示词时，调用 `prompt brief.json --mode draft --output prompt.md --json checklist.json`，修订用 revise，只审查用 review。简单任务可在上下文内生成。只请求提示词时交付后停止。写报告时直接按提示词推进，交付前回查每项要求在正文中的位置和依据，单列未解决项。提示词及工作清单不写入正文。
+
+## 评分、语言与图表
+
+涉及评分要求、学术语言优化、模拟教师审阅或绘图时，读取[写作与审阅工具](references/studio.md)。有评分表时用 rubric 确定优先补写的内容，分值必须有来源。用 language 定位重复与空泛表达，用 review 汇总教师视角的修改建议，再逐项核实原文及证据。未指示修订时不自动改写原稿。需要绘图时用 charts 生成可追溯的 PNG 或 SVG，再核对数据、单位、图题与正文引用。填写了依据不等于证据真实，工具不预测实际分数。
 
 ## 先组织内容，再应用标题
 

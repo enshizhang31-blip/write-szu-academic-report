@@ -4,6 +4,9 @@
 
 ## 功能
 
+- 把任务书与评分标准整理为分节写作提示词，标出缺失材料。
+- 按评分权重安排重点，从教师视角检查遗漏，定位重复语句与缺乏依据的结论。覆盖权重不代表实际得分。
+- 使用本地数据绘制折线图、分组柱状图和散点图，导出 300 DPI PNG 或 SVG。
 - 按正文逻辑组织三级数字标题（1、1.1、1.1.1），使用原生编号与标题导航。
 - 保护模板原文、封面、教师栏、图片和实验事实，保留代码框。
 - 将数据表排成学术三线表，顶底线 1.5 磅、表头线 0.75 磅。表题上方居中，五号表文，表头与数值居中，长说明左对齐。
@@ -22,7 +25,7 @@ npx skills add enshizhang31-blip/write-szu-academic-report --skill write-szu-aca
 将报告和实验材料交给支持技能的助手，输入以下请求。
 
 ```text
-$write-szu-academic-report 请保留原文和图片，将数据表改为三线表。分别为 Word 和 WPS 排版，用各自软件导出 DOCX 和 PDF，按相同内容对比重点页面。
+$write-szu-academic-report 请先按任务书规划各节并核查证据，保留原文和图片，将数据表改为三线表。分别为 Word 和 WPS 排版，用各自软件导出 DOCX 和 PDF，按相同内容对比重点页面。
 ```
 
 直接运行工具时，在仓库根目录执行以下命令。
@@ -34,6 +37,8 @@ python write-szu-academic-report/scripts/report_tools.py tables --help
 python write-szu-academic-report/scripts/report_tools.py layout --help
 python write-szu-academic-report/scripts/report_tools.py compare --help
 ```
+
+[写作提示词](write-szu-academic-report/references/report-prompt.md)使用 `prompt`。[评分、审阅与绘图](write-szu-academic-report/references/studio.md)使用 `rubric`、`language`、`review` 和 `charts`。直接运行这些工具无需网页服务。
 
 先用 `prepare` 和 `profile` 获取工作副本、保护清单及索引。按[三线表用法](write-szu-academic-report/references/tables.md)处理数据表，再按[双软件排版示例](write-szu-academic-report/references/editor-layout.md)分别运行 `layout`、`verify` 和 `compare`。
 

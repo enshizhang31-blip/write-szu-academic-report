@@ -6,6 +6,12 @@
 
 使用 layout 和 compare 按软件生成独立副本、核对实际页码及表格分页。参数、保护范围、示例与审查方法见[双软件排版](editor-layout.md)。
 
+rubric、language、review、charts 的输入与复核流程见[写作与审阅工具](studio.md)。
+
+## 写作提示词
+
+`python scripts/report_tools.py prompt --help` 支持从任务书文本或结构化要求生成新写、修订与审查提示词。计划示例和证据缺口处理见[要求与提示词](report-prompt.md)。
+
 ## 检查和准备
 
 ```powershell

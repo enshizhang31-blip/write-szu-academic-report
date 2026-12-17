@@ -171,6 +171,18 @@ def parser():
         if name=='equations':
             q.add_argument('--editor',choices=['wps','word'],default='wps',help='wps: LaTeX via Pandoc; word: UnicodeMath via isolated Word OMaths.BuildUp')
             q.add_argument('--pandoc',type=Path,help='Explicit Pandoc executable; only formula snippets are converted')
+    from report_prompt import MODES, EDITORS
+    for name in ('rubric','language','review','charts'):
+        q=sub.add_parser(name,help='Local writing checks or data chart. See references/studio.md')
+        q.add_argument('project',type=Path,help='Studio project JSON or a chart JSON object for charts')
+        q.add_argument('--output',required=True,type=Path,help='New JSON file, or PNG / SVG for charts')
+    q=sub.add_parser('prompt',help='Generate a local report prompt from requirements or a reviewed brief',
+        epilog='Example: python scripts/report_tools.py prompt brief.json --mode revise --editor wps --output task.md --json checklist.json')
+    q.add_argument('source',type=Path,help='UTF-8 assignment (.txt/.md) or mapped requirements (.json)')
+    q.add_argument('--output',type=Path,required=True,help='New Markdown prompt')
+    q.add_argument('--json',type=Path,help='New JSON review checklist')
+    q.add_argument('--mode',choices=MODES,default='draft')
+    q.add_argument('--editor',choices=EDITORS)
     q=sub.add_parser('compare',help='Compare Word and WPS native render directories for the same report')
     q.add_argument('docx',type=Path)
     for key in ('word','wps','json'):q.add_argument('--'+key,required=True,type=Path)
@@ -183,6 +195,17 @@ def main(argv=None):
     args=parser().parse_args(argv)
     try:
         code=0; command=args.command
+        if command in ('rubric','language','review','charts'):
+            from report_studio import cli
+            print(json.dumps(cli(args),ensure_ascii=False))
+            return 0
+        if command=='prompt':
+            from report_prompt import generate
+            summary=args.json
+            args.json=None  # This command owns its outputs. Never overwrite an input on errors.
+            result=generate(args.source,args.output,args.mode,args.editor,summary)
+            print(json.dumps({k:v for k,v in result.items() if k not in ('requirements','conflicts')},ensure_ascii=False))
+            return 0
         if command in ('layout','compare') and args.json:
             payload=args.json.resolve()
             reserved=[v.resolve() for k,v in vars(args).items() if k!='json' and isinstance(v,Path)]
